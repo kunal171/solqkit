@@ -20,7 +20,7 @@ activation.
 cargo build-sbf --arch v3 --manifest-path programs/solqkit-wallet/Cargo.toml -- --locked
 cargo test --locked -p solqkit-wallet
 npm --prefix packages/sdk ci
-npm --prefix packages/sdk run build
+npm --prefix packages/sdk test
 ```
 
 The default program holds and withdraws legacy SPL tokens without an exchange
@@ -36,3 +36,31 @@ after enrollment can leave existing wallets unable to spend.
 
 Regenerate the default SDK IDL with
 `anchor idl build -p solqkit_wallet -o packages/sdk/src/wallet-standalone.json -- --locked`.
+
+## Browser demo
+
+After building the program and installing the SDK dependencies, run
+`npm --prefix packages/sdk exec -- playwright-core install chromium` once,
+then run the full local test.
+
+```sh
+npm --prefix packages/sdk run test:browser
+```
+
+The test starts a disposable validator and a local web server. Chromium uses a
+virtual passkey to enroll a wallet. It then registers a Falcon key, activates
+hybrid approvals and withdraws two test tokens. The test checks the recipient
+balance and the confirmed receipt.
+
+To try the demo with your own passkey, run a fresh local validator in one terminal.
+
+```sh
+solana-test-validator --ledger target/local-demo-ledger --bind-address 127.0.0.1 \
+  --rpc-port 17899 --faucet-port 17901 \
+  --bpf-program HeDayQVgn2JVE6abC2JWBjMB2R82gUYG2iwBu3xHVr1m target/deploy/solqkit_wallet.so
+```
+
+In another terminal, run `npm --prefix packages/sdk run demo` and open
+<http://localhost:4173>. The demo creates a local fee payer and test mint.
+Keep the tab open until the withdrawal finishes because the demo Falcon
+key lives in memory.

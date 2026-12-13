@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>SolQKit local wallet</title>
+    <link rel="stylesheet" href="/demo.css">
+  </head>
+  <body>
+    <main>
+      <header>
+        <span>SolQKit</span>
+        <h1>Local wallet demo</h1>
+        <p>Create an on-chain wallet, add Falcon-512, then withdraw local test tokens with both approvals.</p>
+      </header>
+      <dl>
+        <dt>Wallet address</dt><dd id="wallet">—</dd>
+        <dt>Approval policy</dt><dd id="policy">—</dd>
+        <dt>Recipient balance</dt><dd id="balance">—</dd>
+      </dl>
+      <div class="actions">
+        <button id="create">Create passkey wallet</button>
+        <button id="enable" disabled>Enable Falcon</button>
+        <button id="withdraw" disabled>Withdraw 2 test tokens</button>
+      </div>
+      <p id="status" role="status" aria-live="polite">Keep this tab open during the demo. The Falcon test key lives in memory.</p>
+      <p id="receipt" aria-label="Transaction signature"></p>
+    </main>
+    <script type="module" src="/demo.js"></script>
+  </body>
+</html>

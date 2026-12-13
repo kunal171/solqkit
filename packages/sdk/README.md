@@ -42,5 +42,9 @@ hybrid mode. The SDK submits the staged Falcon proof separately and never needs
 the secret key. Use the same signer with `withdrawSplTokens` for a hybrid wallet.
 Use the wallet's authority PDA as the owner of its legacy SPL token account.
 
+If your browser bundler leaves Node globals undefined, provide `Buffer` from
+the `buffer` package before building Anchor instructions. The local demo shows
+the setup.
+
 The program has no Falcon recovery or downgrade. Current fees still use a
 classical Solana signer. Use test assets.

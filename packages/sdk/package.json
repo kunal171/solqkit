@@ -10,7 +10,9 @@
       "default": "./dist/index.js"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/kunal171/solqkit.git",
@@ -19,7 +21,9 @@
   "scripts": {
     "build": "tsc --project tsconfig.json",
     "prepack": "npm run build",
-    "test": "npm run build && node --test test/*.test.mjs"
+    "test": "npm run build && node --test test/*.test.mjs",
+    "demo": "npm run build && node examples/local-wallet/serve.mjs",
+    "test:browser": "npm run build && node --test examples/local-wallet/browser.test.mjs"
   },
   "engines": {
     "node": ">=22.12.0"
@@ -31,7 +35,12 @@
     "buffer": "6.0.3"
   },
   "devDependencies": {
+    "@noble/post-quantum": "0.8.0",
+    "@solana-program/token": "0.18.0",
+    "@solana/kit": "8.6.0",
     "@types/node": "24.12.2",
+    "esbuild": "0.28.2",
+    "playwright-core": "1.56.1",
     "typescript": "5.9.3"
   },
   "overrides": {

@@ -1,0 +1,34 @@
+:root {
+  color-scheme: dark;
+  font: 16px/1.55 system-ui, sans-serif;
+  color: #e9f2f6;
+  background: #11191d;
+}
+
+main {
+  max-width: 42rem;
+  margin: clamp(2rem, 9vh, 6rem) auto;
+  padding: 0 1.25rem;
+}
+
+header span { font-weight: 700; color: #8ce4c9; }
+h1 { font-size: clamp(2rem, 6vw, 3rem); line-height: 1.1; margin: 0.45rem 0 0.8rem; }
+p { color: #aec0c8; }
+dl { background: #1b272d; padding: 1.15rem; border-radius: 0.65rem; }
+dt { color: #a8bec7; font-size: 0.85em; }
+dd { margin: 0 0 0.85rem; overflow-wrap: anywhere; }
+dd:last-child { margin-bottom: 0; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.55rem; }
+button {
+  background: #8ce4c9;
+  border: 1px solid transparent;
+  border-radius: 0.4rem;
+  color: #142420;
+  cursor: pointer;
+  padding: 0.7rem 0.85rem;
+  font: inherit;
+  font-weight: 650;
+}
+button:disabled { background: #27383f; color: #94a8b0; cursor: default; }
+button:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+#receipt { overflow-wrap: anywhere; font-family: monospace; }
