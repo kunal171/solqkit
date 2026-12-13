@@ -60,4 +60,4 @@ In another terminal, run `npm --prefix packages/sdk run demo` and open
 Keep the tab open until the withdrawal finishes because the demo Falcon
 key lives in memory.
 
-[Browser extension development roadmap](docs/extension-roadmap.md)
+[SolQKit development roadmap](docs/roadmap.md)
