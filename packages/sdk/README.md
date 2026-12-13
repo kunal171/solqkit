@@ -1,0 +1,46 @@
+# SolQKit TypeScript SDK
+
+Build Solana wallet instructions, enroll a browser spending credential and
+approve SPL token withdrawals. The SDK works with the standalone SolQKit
+program. It also includes the original Outcomia exchange builders.
+
+```ts
+import { Connection, PublicKey } from "@solana/web3.js";
+import {
+  createWalletCredential,
+  enrollWallet,
+  passkeyApprover,
+  solqkitProgram,
+  type WalletWorkflow,
+} from "solqkit";
+
+const program = solqkitProgram(new Connection(rpcUrl, "confirmed"), new PublicKey(programId));
+const credential = await createWalletCredential({
+  rpId,
+  rpName: "Example app",
+  user: { handle: userHandle, name: username, displayName },
+});
+const workflow: WalletWorkflow = {
+  program,
+  payer,
+  approve: passkeyApprover(credential, rpId),
+  submit: submitAndConfirm,
+};
+const salt = crypto.getRandomValues(new Uint8Array(32));
+// Persist the credential metadata and salt before submitting enrollment.
+const { wallet, authority } = await enrollWallet(workflow, salt, credential.publicKey);
+```
+
+The app supplies its RPC URL, deployment ID, RP settings and fee payer.
+`submitAndConfirm` sends the supplied instructions as one transaction and
+returns its signature after successful confirmation. Preserve the instruction
+order, including the P-256 precompile immediately before the wallet instruction.
+
+To enable hybrid mode, pass a `FalconSigner` to `enableHybridWallet`. Keep the
+Falcon secret with your signing provider and retain access to it before enabling
+hybrid mode. The SDK submits the staged Falcon proof separately and never needs
+the secret key. Use the same signer with `withdrawSplTokens` for a hybrid wallet.
+Use the wallet's authority PDA as the owner of its legacy SPL token account.
+
+The program has no Falcon recovery or downgrade. Current fees still use a
+classical Solana signer. Use test assets.

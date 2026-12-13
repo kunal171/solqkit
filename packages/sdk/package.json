@@ -18,7 +18,8 @@
   },
   "scripts": {
     "build": "tsc --project tsconfig.json",
-    "prepack": "npm run build"
+    "prepack": "npm run build",
+    "test": "npm run build && node --test test/*.test.mjs"
   },
   "engines": {
     "node": ">=22.12.0"
@@ -32,5 +33,13 @@
   "devDependencies": {
     "@types/node": "24.12.2",
     "typescript": "5.9.3"
+  },
+  "overrides": {
+    "@anchor-lang/core": {
+      "toml": "5.0.1"
+    },
+    "@solana/web3.js": {
+      "jayson": "5.1.0"
+    }
   }
 }
