@@ -20,7 +20,7 @@
   },
   "scripts": {
     "build": "tsc --project tsconfig.json",
-    "prepack": "npm run build",
+    "prepack": "npm run build && node -e \"require('node:fs').copyFileSync('../../LICENSE', 'dist/LICENSE')\"",
     "test": "npm run build && node --test test/*.test.mjs",
     "demo": "npm run build && node examples/local-wallet/serve.mjs",
     "test:browser": "npm run build && node --test examples/local-wallet/browser.test.mjs"
