@@ -59,3 +59,5 @@ In another terminal, run `npm --prefix packages/sdk run demo` and open
 <http://localhost:4173>. The demo creates a local fee payer and test mint.
 Keep the tab open until the withdrawal finishes because the demo Falcon
 key lives in memory.
+
+[Browser extension development roadmap](docs/extension-roadmap.md)
