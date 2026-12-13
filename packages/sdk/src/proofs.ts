@@ -6,7 +6,7 @@ const P256_VERIFY = new PublicKey("Secp256r1SigVerify1111111111111111111111111")
 const P256_N = BigInt("0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551");
 const P256_HALF_N = P256_N / BigInt(2);
 const DOMAIN = Buffer.from("outcomia-wallet/webauthn-p256/v1");
-const RP_ID = "outcomia.xyz";
+const OUTCOMIA_RP_ID = "outcomia.xyz";
 
 export function fromBase64url(value: string) {
   return Buffer.from(value.replace(/-/g, "+").replace(/_/g, "/"), "base64");
@@ -36,12 +36,19 @@ export async function deriveWallet(program: PublicKey, salt: Uint8Array, key: Ui
   return { seed, wallet, authority };
 }
 
+export const WalletActions = {
+  enroll: 0,
+  selectFalcon: 6,
+  enableFalcon: 5,
+  withdrawSplTokens: 9,
+} as const;
+
 export type Action = {
   program: PublicKey;
   wallet: PublicKey;
   nonce: bigint;
   expiresAt: bigint;
-  action: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+  action: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
   payload: Uint8Array;
 };
 
@@ -71,6 +78,17 @@ export async function tradeFundingPayload(
 
 export function withdrawalPayload(mint: PublicKey, destination: PublicKey, owner: PublicKey, amount: bigint) {
   return sha256(mint.toBytes(), destination.toBytes(), owner.toBytes(), encodeInt(amount));
+}
+
+/** Commits to a source token account as well as the mint, recipient and amount. */
+export function splWithdrawalPayload(
+  source: PublicKey,
+  mint: PublicKey,
+  destination: PublicKey,
+  recipient: PublicKey,
+  amount: bigint,
+) {
+  return sha256(source.toBytes(), mint.toBytes(), destination.toBytes(), recipient.toBytes(), encodeInt(amount));
 }
 
 export async function setupPayload(instruction: TransactionInstruction) {
@@ -156,13 +174,18 @@ export async function passkeyProof(
 }
 
 /** Asks the browser to use the spending credential for the exact on-chain action. */
-export async function requestWalletApproval(credentialId: string, key: Uint8Array, action: Action) {
+export async function requestWalletApproval(
+  credentialId: string,
+  key: Uint8Array,
+  action: Action,
+  rpId = OUTCOMIA_RP_ID,
+) {
   const { startAuthentication } = await import("@simplewebauthn/browser");
   const challenge = await walletChallenge(action);
   const assertion = await startAuthentication({
     optionsJSON: {
       challenge: toBase64url(challenge),
-      rpId: RP_ID,
+      rpId,
       userVerification: "required",
       allowCredentials: [{ id: credentialId, type: "public-key" }],
       timeout: 90_000,

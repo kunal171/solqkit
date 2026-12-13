@@ -7,10 +7,8 @@ use serde::Deserialize;
 use solana_instructions_sysvar::{load_current_index_checked, load_instruction_at_checked};
 use solana_sha256_hasher::{hash, hashv};
 
-use crate::WalletError;
+use crate::{WalletError, WEBAUTHN_ORIGIN, WEBAUTHN_RP_ID};
 
-const RP_ID: &str = "outcomia.xyz";
-const ORIGIN: &str = "https://outcomia.xyz";
 const P256_PROGRAM: Pubkey = pubkey!("Secp256r1SigVerify1111111111111111111111111");
 const MAX_CLIENT_DATA: usize = 384;
 const AUTH_DATA_BYTES: usize = 37;
@@ -108,7 +106,7 @@ impl PasskeyApproval {
             .map_err(|_| error!(WalletError::InvalidAssertion))?;
         require!(
             client.ceremony == "webauthn.get"
-                && client.origin == ORIGIN
+                && client.origin == WEBAUTHN_ORIGIN
                 && !client.cross_origin
                 && client.top_origin.is_none()
                 && client.challenge.as_bytes() == challenge_text,
@@ -118,7 +116,7 @@ impl PasskeyApproval {
         // Require user presence and verification. Assertion extensions and
         // attestation bytes have no place in this fixed-length assertion.
         require!(
-            self.authenticator_data[..32] == hash(RP_ID.as_bytes()).to_bytes()
+            self.authenticator_data[..32] == hash(WEBAUTHN_RP_ID.as_bytes()).to_bytes()
                 && flags & 0x05 == 0x05
                 && flags & 0xc0 == 0,
             WalletError::InvalidAssertion

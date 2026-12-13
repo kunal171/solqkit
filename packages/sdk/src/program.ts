@@ -7,19 +7,26 @@ import {
   SystemProgram,
   TransactionInstruction,
 } from "@solana/web3.js";
-import idl from "./wallet.json" with { type: "json" };
+import outcomiaIdl from "./wallet.json" with { type: "json" };
+import solqkitIdl from "./wallet-standalone.json" with { type: "json" };
 import { passkeyProof } from "./proofs.js";
 
-type PasskeyProof = Awaited<ReturnType<typeof passkeyProof>>;
+export type PasskeyProof = Awaited<ReturnType<typeof passkeyProof>>;
+export const SPL_TOKEN_PROGRAM_ID = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
 type WalletRoute = {
   wallet: PublicKey;
   authority: PublicKey;
   outcomiaProgram: PublicKey;
 };
 
-/** Reads the on-chain config and builds instructions for a chosen deployment. */
+/** Builds instructions for an Outcomia-compatible deployment. */
 export function smartWalletProgram(connection: Connection, programId: PublicKey) {
-  return new Program({ ...idl, address: programId.toBase58() } as Idl, { connection });
+  return new Program({ ...outcomiaIdl, address: programId.toBase58() } as Idl, { connection });
+}
+
+/** Builds instructions for a standalone SolQKit deployment. */
+export function solqkitProgram(connection: Connection, programId: PublicKey) {
+  return new Program({ ...solqkitIdl, address: programId.toBase58() } as Idl, { connection });
 }
 
 function approvalData({ approval }: PasskeyProof) {
@@ -120,6 +127,37 @@ export async function withdrawalInstructions(
   const withdraw = await program.methods
     .withdraw(new BN(amount.toString()), fromExchange, approvalData(proof))
     .accountsStrict({ ...accounts, instructions: SYSVAR_INSTRUCTIONS_PUBKEY })
+    .instruction();
+  return [proof.verification, withdraw];
+}
+
+/** Builds a transfer from the wallet's SPL token account without an exchange. */
+export async function splWithdrawalInstructions(
+  program: Program,
+  accounts: {
+    wallet: PublicKey;
+    mint: PublicKey;
+    source: PublicKey;
+    destination: PublicKey;
+  },
+  amount: bigint,
+  proof: PasskeyProof,
+) {
+  const { wallet, mint, source, destination } = accounts;
+  const [authority] = PublicKey.findProgramAddressSync(
+    [new TextEncoder().encode("authority"), wallet.toBytes()],
+    program.programId,
+  );
+  const withdraw = await program.methods
+    .withdrawSplTokens(new BN(amount.toString()), approvalData(proof))
+    .accountsStrict({
+      manage: { wallet, instructions: SYSVAR_INSTRUCTIONS_PUBKEY },
+      authority,
+      mint,
+      source,
+      destination,
+      tokenProgram: SPL_TOKEN_PROGRAM_ID,
+    })
     .instruction();
   return [proof.verification, withdraw];
 }

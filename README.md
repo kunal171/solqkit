@@ -11,10 +11,28 @@ The wallet uses a P-256 passkey to authorize its PDA. A wallet can opt in to
 Falcon-512 so sensitive actions require both signatures. The proof is staged
 separately to fit Solana's legacy transaction size limit.
 
-This is development software. Use test assets.
+Use test assets. Wallets currently have no recovery or downgrade after Falcon
+activation.
+
+## Build and test
 
 ```sh
-cargo check --locked
+cargo build-sbf --arch v3 --manifest-path programs/solqkit-wallet/Cargo.toml -- --locked
+cargo test --locked -p solqkit-wallet
 npm --prefix packages/sdk ci
 npm --prefix packages/sdk run build
 ```
+
+The default program holds and withdraws legacy SPL tokens without an exchange
+program. The optional `outcomia` feature adds the original exchange adapter
+and its scoped trading sessions. Its default build profile uses Outcomia's
+existing program ID and RP settings.
+
+The standalone default is for local testing at `http://localhost:4173`.
+To compile for another deployment, set `SOLQKIT_PROGRAM_ID`, `SOLQKIT_RP_ID`,
+and `SOLQKIT_ORIGIN` together. Use a different program ID per cluster.
+Assertions must come from the configured origin and RP ID. Changing either
+after enrollment can leave existing wallets unable to spend.
+
+Regenerate the default SDK IDL with
+`anchor idl build -p solqkit_wallet -o packages/sdk/src/wallet-standalone.json -- --locked`.

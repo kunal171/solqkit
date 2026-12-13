@@ -1,26 +1,28 @@
-//! A Solana wallet whose authority PDA signs only reviewed Outcomia operations.
-//! A passkey controls the wallet. A short-lived key can submit scoped orders.
+//! A Solana wallet controlled by a passkey and an optional Falcon-512 key.
+//! The Outcomia adapter also supports a short-lived key for scoped orders.
 
-use anchor_lang::{
-    prelude::*,
-    solana_program::instruction::{get_stack_height, TRANSACTION_LEVEL_STACK_HEIGHT},
-};
+use anchor_lang::prelude::*;
+#[cfg(feature = "outcomia")]
+use anchor_lang::solana_program::instruction::{get_stack_height, TRANSACTION_LEVEL_STACK_HEIGHT};
 use anchor_spl::token::{self, Mint, Token, TokenAccount, TransferChecked};
 use solana_sha256_hasher::hashv;
 
+#[cfg(feature = "outcomia")]
 mod exchange;
 mod falcon;
 mod passkey;
 
+#[cfg(feature = "outcomia")]
 pub use exchange::setup_payload;
 use falcon::FALCON_KEY_SEED;
 pub use falcon::{falcon_message, FalconKey, FALCON_KEY_BYTES, FALCON_SIGNATURE_BYTES};
 pub use passkey::{challenge, PasskeyApproval};
 
-declare_id!("3p1e27Xgc3WBe8kFuTmRK3LbS7KHMo7PxXrkmeWzXxLG");
+include!(concat!(env!("OUT_DIR"), "/deployment.rs"));
 
 const WALLET_SEED: &[u8] = b"wallet";
 const AUTHORITY_SEED: &[u8] = b"authority";
+#[cfg(feature = "outcomia")]
 const SESSION_MAX_SECONDS: i64 = 600;
 
 pub const ENROLL: u8 = 0;
@@ -32,6 +34,7 @@ pub const ENABLE_FALCON: u8 = 5;
 pub const SELECT_FALCON: u8 = 6;
 pub const WITHDRAW_TOKENS: u8 = 7;
 pub const FUND_AND_AUTHORIZE_TRADES: u8 = 8;
+pub const WITHDRAW_SPL_TOKENS: u8 = 9;
 
 /// A salt permits more than one wallet per credential. Including the original
 /// key in the seed binds enrollment to its owner, even before the account exists.
@@ -56,6 +59,7 @@ pub fn trade_funding_payload(
         })
 }
 
+#[cfg(feature = "outcomia")]
 fn validate_session(session: Pubkey, expires_at: i64, now: i64) -> Result<()> {
     require!(
         session != Pubkey::default()
@@ -82,8 +86,26 @@ pub fn withdrawal_payload(
     .to_bytes()
 }
 
+/// Commits to the source, recipient, destination, mint and exact token atoms.
+pub fn spl_withdrawal_payload(
+    source: &Pubkey,
+    mint: &Pubkey,
+    destination: &Pubkey,
+    recipient: &Pubkey,
+    amount: u64,
+) -> [u8; 32] {
+    hashv(&[
+        source.as_ref(),
+        mint.as_ref(),
+        destination.as_ref(),
+        recipient.as_ref(),
+        &amount.to_le_bytes(),
+    ])
+    .to_bytes()
+}
+
 #[program]
-pub mod outcomia_wallet {
+pub mod solqkit_wallet {
     use super::*;
 
     /// Creates a stable wallet after a verified, domain-bound passkey assertion.
@@ -180,15 +202,17 @@ pub mod outcomia_wallet {
             );
         } else {
             require!(
-                matches!(
-                    action,
+                match action {
+                    WITHDRAW_SPL_TOKENS => true,
+                    #[cfg(feature = "outcomia")]
                     AUTHORIZE_TRADES
-                        | REVOKE_TRADES
-                        | PREPARE_WALLET
-                        | WITHDRAW
-                        | WITHDRAW_TOKENS
-                        | FUND_AND_AUTHORIZE_TRADES
-                ),
+                    | REVOKE_TRADES
+                    | PREPARE_WALLET
+                    | WITHDRAW
+                    | WITHDRAW_TOKENS
+                    | FUND_AND_AUTHORIZE_TRADES => true,
+                    _ => false,
+                },
                 WalletError::OperationUnavailable
             );
             require_keys_eq!(wallet.falcon_key, key, WalletError::InvalidFalconKey);
@@ -232,6 +256,7 @@ pub mod outcomia_wallet {
     }
 
     /// Replaces any previous trade session after fresh passkey approval.
+    #[cfg(feature = "outcomia")]
     pub fn authorize_trades(
         ctx: Context<ManageWallet>,
         session: Pubkey,
@@ -255,6 +280,7 @@ pub mod outcomia_wallet {
 
     /// Moves the exact approved collateral and grants the session atomically.
     /// Allows a deposit, optionally preceded by initial exchange balance setup.
+    #[cfg(feature = "outcomia")]
     pub fn fund_and_authorize_trades<'info>(
         ctx: Context<'info, PrepareWallet<'info>>,
         session: Pubkey,
@@ -300,6 +326,7 @@ pub mod outcomia_wallet {
     }
 
     /// Ends the current session without changing the wallet or its balances.
+    #[cfg(feature = "outcomia")]
     pub fn revoke_trades(ctx: Context<ManageWallet>, approval: PasskeyApproval) -> Result<()> {
         let wallet = &mut ctx.accounts.wallet;
         wallet.approve(
@@ -316,6 +343,7 @@ pub mod outcomia_wallet {
 
     /// Initializes cash or positions, deposits to Outcomia's vault, or redeems
     /// resolved binary claims. The passkey approves the exact CPI.
+    #[cfg(feature = "outcomia")]
     pub fn prepare_wallet<'info>(
         ctx: Context<'info, PrepareWallet<'info>>,
         data: Vec<u8>,
@@ -345,6 +373,7 @@ pub mod outcomia_wallet {
     }
 
     /// Only the current session signer can submit the allowed order operations.
+    #[cfg(feature = "outcomia")]
     pub fn execute_trade<'info>(
         ctx: Context<'info, ExecuteTrade<'info>>,
         data: Vec<u8>,
@@ -376,6 +405,7 @@ pub mod outcomia_wallet {
 
     /// Withdraws free exchange collateral or transfers funds that are still
     /// in the wallet's token account. The approval binds which funds to use.
+    #[cfg(feature = "outcomia")]
     pub fn withdraw(
         ctx: Context<Withdraw>,
         amount: u64,
@@ -427,22 +457,76 @@ pub mod outcomia_wallet {
                 exchange::withdrawal_data(amount),
             )?;
         }
-        let seeds: &[&[u8]] = &[AUTHORITY_SEED, key.as_ref(), &[bump]];
-        token::transfer_checked(
-            CpiContext::new_with_signer(
-                ctx.accounts.token_program.key(),
-                TransferChecked {
-                    from: ctx.accounts.wallet_token.to_account_info(),
-                    mint: ctx.accounts.mint.to_account_info(),
-                    to: ctx.accounts.destination.to_account_info(),
-                    authority,
-                },
-                &[seeds],
-            ),
+        transfer_tokens(
+            TransferChecked {
+                from: ctx.accounts.wallet_token.to_account_info(),
+                mint: ctx.accounts.mint.to_account_info(),
+                to: ctx.accounts.destination.to_account_info(),
+                authority,
+            },
+            key,
+            bump,
             amount,
             ctx.accounts.mint.decimals,
         )
     }
+
+    /// Withdraws ordinary SPL tokens owned by the authority PDA.
+    pub fn withdraw_spl_tokens(
+        ctx: Context<WithdrawSplTokens>,
+        amount: u64,
+        approval: PasskeyApproval,
+    ) -> Result<()> {
+        let accounts = ctx.accounts;
+        require!(amount > 0, WalletError::InvalidAmount);
+        require_keys_neq!(
+            accounts.source.key(),
+            accounts.destination.key(),
+            WalletError::InvalidDestination
+        );
+        let payload = spl_withdrawal_payload(
+            &accounts.source.key(),
+            &accounts.mint.key(),
+            &accounts.destination.key(),
+            &accounts.destination.owner,
+            amount,
+        );
+        accounts.manage.wallet.approve(
+            &accounts.manage.instructions,
+            &approval,
+            WITHDRAW_SPL_TOKENS,
+            &payload,
+            Clock::get()?.unix_timestamp,
+        )?;
+        transfer_tokens(
+            TransferChecked {
+                from: accounts.source.to_account_info(),
+                mint: accounts.mint.to_account_info(),
+                to: accounts.destination.to_account_info(),
+                authority: accounts.authority.to_account_info(),
+            },
+            accounts.manage.wallet.key(),
+            ctx.bumps.authority,
+            amount,
+            accounts.mint.decimals,
+        )
+    }
+}
+
+/// The typed token accounts constrain this CPI to the legacy SPL Token program.
+fn transfer_tokens<'info>(
+    accounts: TransferChecked<'info>,
+    wallet: Pubkey,
+    bump: u8,
+    amount: u64,
+    decimals: u8,
+) -> Result<()> {
+    let seeds: &[&[u8]] = &[AUTHORITY_SEED, wallet.as_ref(), &[bump]];
+    token::transfer_checked(
+        CpiContext::new_with_signer(token::ID, accounts, &[seeds]),
+        amount,
+        decimals,
+    )
 }
 
 /// The account stores public authorization material only. Funds and positions
@@ -547,6 +631,7 @@ pub struct ManageWallet<'info> {
 }
 
 #[derive(Accounts)]
+#[cfg(feature = "outcomia")]
 pub struct WalletRoute<'info> {
     #[account(mut, seeds = [WALLET_SEED, &wallet.seed], bump = wallet.bump)]
     pub wallet: Account<'info, Wallet>,
@@ -558,6 +643,7 @@ pub struct WalletRoute<'info> {
 }
 
 #[derive(Accounts)]
+#[cfg(feature = "outcomia")]
 pub struct PrepareWallet<'info> {
     pub route: WalletRoute<'info>,
     /// CHECK: The address is constrained to the runtime instructions sysvar.
@@ -566,12 +652,14 @@ pub struct PrepareWallet<'info> {
 }
 
 #[derive(Accounts)]
+#[cfg(feature = "outcomia")]
 pub struct ExecuteTrade<'info> {
     pub route: WalletRoute<'info>,
     pub session: Signer<'info>,
 }
 
 #[derive(Accounts)]
+#[cfg(feature = "outcomia")]
 pub struct Withdraw<'info> {
     pub route: WalletRoute<'info>,
     /// CHECK: The Outcomia CPI verifies its canonical account and owner.
@@ -590,6 +678,19 @@ pub struct Withdraw<'info> {
     /// CHECK: The address is constrained to the runtime instructions sysvar.
     #[account(address = solana_instructions_sysvar::ID)]
     pub instructions: UncheckedAccount<'info>,
+    pub token_program: Program<'info, Token>,
+}
+
+#[derive(Accounts)]
+pub struct WithdrawSplTokens<'info> {
+    pub manage: ManageWallet<'info>,
+    #[account(seeds = [AUTHORITY_SEED, manage.wallet.key().as_ref()], bump)]
+    pub authority: SystemAccount<'info>,
+    pub mint: Account<'info, Mint>,
+    #[account(mut, token::mint = mint, token::authority = authority)]
+    pub source: Account<'info, TokenAccount>,
+    #[account(mut, token::mint = mint)]
+    pub destination: Account<'info, TokenAccount>,
     pub token_program: Program<'info, Token>,
 }
 

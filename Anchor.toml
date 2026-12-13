@@ -1,0 +1,13 @@
+[features]
+resolution = true
+
+[programs.localnet]
+solqkit_wallet = "HeDayQVgn2JVE6abC2JWBjMB2R82gUYG2iwBu3xHVr1m"
+
+[provider]
+cluster = "Localnet"
+wallet = "~/.config/solana/id.json"
+
+[toolchain]
+anchor_version = "1.2.0"
+solana_version = "4.1.2"

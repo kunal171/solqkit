@@ -1,21 +1,23 @@
 [package]
-name = "outcomia-wallet"
+name = "solqkit-wallet"
 version = "0.1.0"
-description = "Passkey-authorized Solana smart wallets for Outcomia"
+description = "Passkey and Falcon-authorized smart wallets for Solana"
 license = "Apache-2.0"
 edition.workspace = true
 rust-version.workspace = true
 
 [lib]
-name = "outcomia_wallet"
+name = "solqkit_wallet"
 crate-type = ["cdylib", "lib"]
 
 [features]
 default = []
+outcomia = []
 cpi = ["no-entrypoint"]
 no-entrypoint = []
 no-log-ix-name = []
-idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build"]
+# Anchor SPL 1.2 references Token-2022 types when compiling its IDL helpers.
+idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build", "anchor-spl/token_2022"]
 anchor-debug = []
 custom-heap = []
 custom-panic = []
