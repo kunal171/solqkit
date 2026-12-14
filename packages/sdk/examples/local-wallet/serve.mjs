@@ -2,10 +2,12 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
-import { origin, port, rpcPort, rpcUrl } from "./config.mjs";
+import { localDeployment, port } from "./config.mjs";
+import { checkDevnet, demoDeployment } from "./devnet.mjs";
 import { createMarketApi, serveMarket } from "./market-api.mjs";
 
 export async function serveDemo({
+  deployment = localDeployment,
   market = createMarketApi({ apiKey: process.env.COINGECKO_API_KEY, plan: process.env.COINGECKO_API_PLAN }),
 } = {}) {
   const [page, css, bundle] = await Promise.all([
@@ -18,6 +20,7 @@ export async function serveDemo({
       format: "esm",
       platform: "browser",
       target: "es2022",
+      define: { SOLQKIT_DEMO_DEPLOYMENT: JSON.stringify(deployment) },
     }),
   ]);
   const assets = new Map([
@@ -35,7 +38,7 @@ export async function serveDemo({
     const [body, contentType] = asset;
     res.writeHead(200, {
       "Content-Type": contentType,
-      "Content-Security-Policy": `default-src 'self'; connect-src 'self' ${rpcUrl} ws://127.0.0.1:${rpcPort + 1}`,
+      "Content-Security-Policy": `default-src 'self'; connect-src 'self' ${deployment.rpcUrl} ${deployment.wsUrl}`,
       "X-Content-Type-Options": "nosniff",
     }).end(body);
   });
@@ -47,6 +50,13 @@ export async function serveDemo({
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  await serveDemo();
-  console.log(`SolQKit demo at ${origin}`);
+  const deployment = demoDeployment(process.env);
+  if (deployment.cluster === "devnet") await checkDevnet(deployment);
+  if (process.argv.includes("--preflight")) {
+    if (deployment.cluster !== "devnet") throw new Error("Set SOLQKIT_DEMO_CLUSTER=devnet for the Devnet preflight");
+    console.log(`Devnet program ${deployment.programId} is executable. Build and serve the wallet for ${deployment.origin}.`);
+  } else {
+    await serveDemo({ deployment });
+    console.log(`SolQKit ${deployment.cluster} demo at ${deployment.origin}`);
+  }
 }

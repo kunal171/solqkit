@@ -3,7 +3,8 @@ import { Buffer } from "buffer";
 import {
   createWalletCredential, enableHybridWallet, enrollWallet, passkeyApprover, solqkitProgram, withdrawSplTokens,
 } from "../../dist/index.js";
-import { programId, rpcUrl, rpId } from "./config.mjs";
+import { cluster, origin, programId, rpcUrl, rpId, wsUrl } from "./config.mjs";
+import { devnetSubmission } from "./devnet-submit.mjs";
 import { setupExtensionApproval } from "./extension-approval.mjs";
 import { startHotTokens } from "./hot-tokens.mjs";
 import { startTabs } from "./tabs.mjs";
@@ -15,7 +16,19 @@ import { renderTokenReview, startTokenReview, text, tokenReview } from "./token-
 // Anchor's Borsh layouts expect Buffer when the browser bundler omits it.
 globalThis.Buffer ??= Buffer;
 
-const connection = new Connection(rpcUrl, "confirmed");
+const connection = new Connection(rpcUrl, { commitment: "confirmed", wsEndpoint: wsUrl });
+const networkName = cluster === "devnet" ? "Devnet" : "LocalNet";
+const devnetSlot = `solqkit:devnet:${programId}:pending-transaction`;
+const devnet = cluster === "devnet"
+  ? devnetSubmission(connection, localStorage, devnetSlot, (work) => navigator.locks.request(devnetSlot, work))
+  : null;
+const checkReceipt = document.querySelector("#check-devnet-receipt");
+let devnetPayer;
+if (devnet) {
+  document.querySelector("#wallet-title").textContent = "Devnet test wallet";
+  document.querySelector("#devnet-receipt").hidden = false;
+  document.querySelector("#extension-section").hidden = true;
+}
 const program = solqkitProgram(connection, new PublicKey(programId));
 const create = document.querySelector("#create");
 const enable = document.querySelector("#enable");
@@ -72,6 +85,7 @@ const refreshExtension = setupExtensionApproval({
 });
 
 function refreshButtons() {
+  checkReceipt.disabled = busy;
   create.disabled = busy || Boolean(wallet) || Boolean(savedBackup);
   backupSetup.hidden = !wallet || Boolean(signer);
   backupPassphrase.disabled = confirmPassphrase.disabled = busy;
@@ -124,8 +138,16 @@ function clearReview() {
 
 amountInput.addEventListener("input", clearReview);
 
-/** A restored wallet uses a fresh LocalNet fee payer. */
+/** Devnet uses a separately funded test payer to avoid public faucet rate limits. */
 async function fundedPayer() {
+  if (location.origin !== origin) throw new Error(`Open the wallet at its configured passkey origin ${origin}`);
+  if (devnet) {
+    devnetPayer ??= Keypair.generate();
+    if (await connection.getBalance(devnetPayer.publicKey, "confirmed") < 50_000_000) {
+      throw new Error(`Fund this test fee payer with 0.05 Devnet SOL and keep the tab open. ${devnetPayer.publicKey.toBase58()}`);
+    }
+    return devnetPayer;
+  }
   const payer = Keypair.generate();
   const signature = await connection.requestAirdrop(payer.publicKey, 1_000_000_000);
   const recent = await connection.getLatestBlockhash("confirmed");
@@ -134,12 +156,18 @@ async function fundedPayer() {
   return payer;
 }
 
+function submitTransaction(transaction, signers) {
+  return devnet
+    ? devnet.submit(transaction, signers)
+    : sendAndConfirmTransaction(connection, transaction, signers);
+}
+
 function walletWorkflow(payer, credential) {
   return {
     program,
     payer: payer.publicKey,
     approve: passkeyApprover(credential, rpId),
-    submit: (instructions) => sendAndConfirmTransaction(connection, new Transaction().add(...instructions), [payer]),
+    submit: (instructions) => submitTransaction(new Transaction().add(...instructions), [payer]),
   };
 }
 
@@ -163,7 +191,7 @@ handle(create, async () => {
   const workflow = walletWorkflow(payer, credential);
   const enrollmentSalt = crypto.getRandomValues(new Uint8Array(32));
   const addresses = await enrollWallet(workflow, enrollmentSalt, credential.publicKey);
-  const tokens = await createTestTokens(connection, payer, addresses.authority);
+  const tokens = await createTestTokens(connection, payer, addresses.authority, submitTransaction);
   wallet = { workflow, address: addresses.wallet, tokens, credential, enrollmentSalt };
   await showWallet();
   status.textContent = "Wallet enrolled and funded with local test tokens.";
@@ -185,7 +213,20 @@ handle(enable, async () => {
   status.textContent = "Hybrid approval is active.";
 });
 
+handle(checkReceipt, async () => {
+  const receiptState = await devnet.reconcile();
+  if (!receiptState) {
+    status.textContent = "No previous transaction to check.";
+    return;
+  }
+  const { state, signature } = receiptState;
+  receipt.textContent = signature;
+  status.textContent = `Previous Devnet transaction: ${state}.`;
+  if (wallet) await showWallet();
+});
+
 handle(restore, async () => {
+  if (location.origin !== origin) throw new Error(`Open the wallet at its configured passkey origin ${origin}`);
   const file = backupFile.files[0];
   const passphrase = restorePassphrase.value;
   restorePassphrase.value = "";
@@ -242,7 +283,7 @@ handle(prepare, async () => {
   }));
   reviewMarketLabel.textContent = mirrored
     ? "Mainnet market reference for this mint address. The LocalNet test tokens have no USD value."
-    : "This LocalNet test mint has no mainnet market data.";
+    : `This ${networkName} test mint has no mainnet market data.`;
   reviewMarket.hidden = !mirrored;
   reviewMarket.replaceChildren();
   if (mirrored) {

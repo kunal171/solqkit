@@ -8,10 +8,11 @@ import {
 } from "@solana-program/token";
 import { address, createNoopSigner, isSignerRole, isWritableRole } from "@solana/kit";
 import {
-  Keypair, PublicKey, SystemProgram, Transaction, TransactionInstruction, sendAndConfirmTransaction,
+  Keypair, PublicKey, SystemProgram, Transaction, TransactionInstruction,
 } from "@solana/web3.js";
 import { Buffer } from "buffer";
 import { SPL_TOKEN_PROGRAM_ID } from "../../dist/index.js";
+import { cluster } from "./config.mjs";
 import { fixtureMintAuthority, referenceMint, tokenDecimals } from "./test-mint.mjs";
 
 const initialAmount = 10_000_000n;
@@ -30,8 +31,8 @@ function legacyInstruction(instruction) {
 }
 
 /** Creates a local mint, funds the PDA's token account and returns an empty destination. */
-export async function createTestTokens(connection, payer, authority) {
-  const reference = await connection.getAccountInfo(referenceMint);
+export async function createTestTokens(connection, payer, authority, submit) {
+  const reference = cluster === "localnet" ? await connection.getAccountInfo(referenceMint) : null;
   const fixtureAuthority = fixtureMintAuthority();
   const fixtureAuthorityAddress = fixtureAuthority.publicKey.toBase58();
   const localMint = reference?.owner.equals(SPL_TOKEN_PROGRAM_ID) && reference.data.length === getMintSize()
@@ -79,6 +80,6 @@ export async function createTestTokens(connection, payer, authority) {
     })),
   );
   const setupSigner = temporaryMint ?? fixtureAuthority;
-  await sendAndConfirmTransaction(connection, transaction, [payer, setupSigner, source, destination]);
+  await submit(transaction, [payer, setupSigner, source, destination]);
   return { mint, source: source.publicKey, destination: destination.publicKey, recipient, mirrored };
 }

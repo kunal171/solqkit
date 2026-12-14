@@ -1,10 +1,10 @@
 import { falcon512 } from "@noble/post-quantum/falcon.js";
 import { PublicKey } from "@solana/web3.js";
 import { decryptFalconBackup, deriveFalconKey, deriveWallet, encryptFalconBackup } from "../../dist/index.js";
-import { origin, programId, rpId } from "./config.mjs";
+import { cluster, origin, programId, rpId } from "./config.mjs";
 
-const backupScope = { cluster: "localnet", programId, origin, rpId };
-const backupSlot = "solqkit:localnet:falcon-backup";
+const backupScope = { cluster, programId, origin, rpId };
+const backupSlot = cluster === "localnet" ? "solqkit:localnet:falcon-backup" : `solqkit:${cluster}:${programId}:falcon-backup`;
 
 export function loadBackup() {
   try {
@@ -77,7 +77,7 @@ export async function restoreBackup(program, backup, passphrase) {
     }
     const account = await program.provider.connection.getAccountInfo(address, "confirmed");
     if (!account?.owner.equals(program.programId)) {
-      throw new Error("The wallet in this backup is unavailable on this LocalNet validator");
+      throw new Error("The wallet in this backup is unavailable on this deployment");
     }
     const { falconKey, pendingFalconKey } = program.coder.accounts.decode("wallet", account.data);
     const enabled = falconKey.equals(key);

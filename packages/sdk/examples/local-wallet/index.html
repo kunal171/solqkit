@@ -64,7 +64,7 @@
         </div>
       </section>
       <section id="wallet-panel" class="panel" role="tabpanel" aria-labelledby="wallet-tab" hidden>
-        <h1>LocalNet test wallet</h1>
+        <h1 id="wallet-title">LocalNet test wallet</h1>
         <p>Enroll with a passkey, enable Falcon-512, and review a test withdrawal before signing.</p>
         <div class="surface">
           <dl class="stats wallet-stats">
@@ -86,6 +86,9 @@
             <button id="enable" type="button" disabled>Enable Falcon</button>
             <button id="export-backup" class="secondary" type="button" disabled>Download encrypted backup</button>
           </div>
+          <div id="devnet-receipt" class="actions" hidden>
+            <button id="check-devnet-receipt" class="secondary" type="button">Check previous transaction</button>
+          </div>
           <p id="status" role="status"></p>
         </div>
         <section id="backup-restore" class="surface backup-fields" aria-labelledby="restore-heading">
@@ -97,7 +100,7 @@
           <input id="restore-passphrase" type="password" autocomplete="current-password" maxlength="1024">
           <button id="restore" type="button">Restore wallet</button>
         </section>
-        <section class="surface" aria-labelledby="extension-heading">
+        <section id="extension-section" class="surface" aria-labelledby="extension-heading">
           <h2 id="extension-heading">Chrome demo</h2>
           <button id="link-extension" type="button" disabled>Link to Chrome demo</button>
           <section id="extension-review" class="result" aria-label="Extension withdrawal review" hidden>
