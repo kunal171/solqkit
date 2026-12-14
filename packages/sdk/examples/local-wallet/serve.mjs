@@ -3,8 +3,11 @@ import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { origin, port, rpcPort, rpcUrl } from "./config.mjs";
+import { createMarketApi, serveMarket } from "./market-api.mjs";
 
-export async function serveDemo() {
+export async function serveDemo({
+  market = createMarketApi({ apiKey: process.env.COINGECKO_API_KEY, plan: process.env.COINGECKO_API_PLAN }),
+} = {}) {
   const [page, css, bundle] = await Promise.all([
     readFile(new URL("index.html", import.meta.url)),
     readFile(new URL("demo.css", import.meta.url)),
@@ -22,7 +25,8 @@ export async function serveDemo() {
     ["/demo.css", [css, "text/css; charset=utf-8"]],
     ["/demo.js", [bundle.outputFiles[0].contents, "text/javascript; charset=utf-8"]],
   ]);
-  const server = createServer((req, res) => {
+  const server = createServer(async (req, res) => {
+    if (await serveMarket(req, res, market)) return;
     const asset = assets.get(req.url);
     if (!asset || req.method !== "GET") {
       res.writeHead(404).end();
@@ -31,7 +35,7 @@ export async function serveDemo() {
     const [body, contentType] = asset;
     res.writeHead(200, {
       "Content-Type": contentType,
-      "Content-Security-Policy": `default-src 'self'; connect-src ${rpcUrl} ws://127.0.0.1:${rpcPort + 1}`,
+      "Content-Security-Policy": `default-src 'self'; connect-src 'self' ${rpcUrl} ws://127.0.0.1:${rpcPort + 1}`,
       "X-Content-Type-Options": "nosniff",
     }).end(body);
   });
