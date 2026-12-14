@@ -15,14 +15,36 @@ export interface ExtensionConnection {
   onAccountsChanged(listener: () => void): void;
 }
 
-export type SolQKitExtensionWallet = Wallet & {
-  readonly features: StandardConnectFeature & StandardDisconnectFeature & StandardEventsFeature;
+/** The exact legacy SPL transfer shown by the SolQKit wallet before signing. */
+export type ExtensionWithdrawal = {
+  chain: string;
+  wallet: string;
+  mint: string;
+  source: string;
+  recipient: string;
+  destination: string;
+  /** Positive integer in the mint's smallest units, encoded as a decimal string. */
+  amount: string;
 };
 
-/** Registers a connection-only wallet that apps can discover through Wallet Standard. */
+/** A SolQKit action, exposed separately from standard Solana signing features. */
+export type SolQKitWithdrawalFeature = {
+  "solqkit:withdraw": {
+    version: "1.0.0";
+    withdraw(input: ExtensionWithdrawal): Promise<{ signature: string }>;
+  };
+};
+
+export type SolQKitExtensionWallet = Wallet & {
+  readonly features: StandardConnectFeature & StandardDisconnectFeature & StandardEventsFeature
+    & Partial<SolQKitWithdrawalFeature>;
+};
+
+/** Registers a wallet and its optional SolQKit withdrawal feature. */
 export function registerExtensionWallet(
   metadata: Pick<Wallet, "name" | "icon" | "chains">,
   connection: ExtensionConnection,
+  withdrawal?: SolQKitWithdrawalFeature["solqkit:withdraw"],
 ): SolQKitExtensionWallet {
   let accounts: readonly WalletAccount[] = [];
   let latestRead = Promise.resolve(accounts);
@@ -66,6 +88,7 @@ export function registerExtensionWallet(
     version: "1.0.0",
     get accounts() { return accounts; },
     features: {
+      ...(withdrawal ? { "solqkit:withdraw": withdrawal } : {}),
       "standard:connect": {
         version: "1.0.0",
         async connect({ silent } = {}) {
