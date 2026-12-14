@@ -1,6 +1,7 @@
 import {
   getInitializeAccount3Instruction,
   getInitializeMint2Instruction,
+  getMintDecoder,
   getMintSize,
   getMintToInstruction,
   getTokenSize,
@@ -11,8 +12,8 @@ import {
 } from "@solana/web3.js";
 import { Buffer } from "buffer";
 import { SPL_TOKEN_PROGRAM_ID } from "../../dist/index.js";
+import { fixtureMintAuthority, referenceMint, tokenDecimals } from "./test-mint.mjs";
 
-export const withdrawalAmount = 2_000_000n;
 const initialAmount = 10_000_000n;
 
 /** The wallet builders use web3.js 1.x. Convert only the fixture's SPL instructions. */
@@ -30,13 +31,23 @@ function legacyInstruction(instruction) {
 
 /** Creates a local mint, funds the PDA's token account and returns an empty destination. */
 export async function createTestTokens(connection, payer, authority) {
-  const mint = Keypair.generate();
+  const reference = await connection.getAccountInfo(referenceMint);
+  const fixtureAuthority = fixtureMintAuthority();
+  const fixtureAuthorityAddress = fixtureAuthority.publicKey.toBase58();
+  const localMint = reference?.owner.equals(SPL_TOKEN_PROGRAM_ID) && reference.data.length === getMintSize()
+    ? getMintDecoder().decode(reference.data) : null;
+  const mirrored = localMint?.isInitialized && localMint.decimals === tokenDecimals
+    && localMint.mintAuthority.__option === "Some" && localMint.mintAuthority.value === fixtureAuthorityAddress;
+  const temporaryMint = mirrored ? null : Keypair.generate();
+  const mint = temporaryMint?.publicKey ?? referenceMint;
+  const mintSigner = mirrored ? fixtureAuthority : payer;
   const source = Keypair.generate();
   const destination = Keypair.generate();
   const recipient = payer.publicKey;
   const owner = address(authority.toBase58());
   const recipientAddress = address(recipient.toBase58());
-  const mintAddress = address(mint.publicKey.toBase58());
+  const mintAddress = address(mint.toBase58());
+  const mintAuthority = address(mintSigner.publicKey.toBase58());
   const sourceAddress = address(source.publicKey.toBase58());
   const destinationAddress = address(destination.publicKey.toBase58());
   const [mintRent, tokenRent] = await Promise.all([
@@ -50,9 +61,12 @@ export async function createTestTokens(connection, payer, authority) {
     lamports,
     programId: SPL_TOKEN_PROGRAM_ID,
   });
-  const transaction = new Transaction().add(
-    allocate(mint.publicKey, getMintSize(), mintRent),
-    legacyInstruction(getInitializeMint2Instruction({ mint: mintAddress, decimals: 6, mintAuthority: recipientAddress })),
+  const transaction = new Transaction();
+  if (temporaryMint) transaction.add(
+    allocate(mint, getMintSize(), mintRent),
+    legacyInstruction(getInitializeMint2Instruction({ mint: mintAddress, decimals: tokenDecimals, mintAuthority })),
+  );
+  transaction.add(
     allocate(source.publicKey, getTokenSize(), tokenRent),
     legacyInstruction(getInitializeAccount3Instruction({ account: sourceAddress, mint: mintAddress, owner })),
     allocate(destination.publicKey, getTokenSize(), tokenRent),
@@ -60,10 +74,11 @@ export async function createTestTokens(connection, payer, authority) {
     legacyInstruction(getMintToInstruction({
       mint: mintAddress,
       token: sourceAddress,
-      mintAuthority: createNoopSigner(recipientAddress),
+      mintAuthority: createNoopSigner(mintAuthority),
       amount: initialAmount,
     })),
   );
-  await sendAndConfirmTransaction(connection, transaction, [payer, mint, source, destination]);
-  return { mint: mint.publicKey, source: source.publicKey, destination: destination.publicKey, recipient };
+  const setupSigner = temporaryMint ?? fixtureAuthority;
+  await sendAndConfirmTransaction(connection, transaction, [payer, setupSigner, source, destination]);
+  return { mint, source: source.publicKey, destination: destination.publicKey, recipient, mirrored };
 }

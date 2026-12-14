@@ -34,31 +34,61 @@ Regenerate the default SDK IDL with
 
 ## Browser demo
 
+**Token Review** looks up a Solana mainnet mint by address and shows the token
+name, USD price, reported liquidity, and 24-hour volume. **Hot Tokens** lists
+tokens from CoinGecko's trending Solana pools, with latest pool prices and
+24-hour, 7-day, and 30-day charts. Prices refresh once a minute while the
+tab is visible.
+
+Create `packages/sdk/.env` from [the example](packages/sdk/.env.example) and
+set `COINGECKO_API_KEY`. Use `COINGECKO_API_PLAN=demo` with a Demo key or
+`pro` with an Analyst or other paid key. The server fetches token metadata,
+prices, trending pools, and OHLCV candles and caches results for one minute.
+The browser requests only the local server's market routes.
+[CoinGecko Demo API](https://docs.coingecko.com/demo/reference/authentication) ·
+[CoinGecko Pro API](https://docs.coingecko.com/reference/authentication)
+
+```sh
+npm --prefix packages/sdk run demo
+```
+
+Open <http://localhost:4173>. Token Review and Hot Tokens work independently
+of the local validator.
+
+### Test the passkey withdrawal
+
 After building the program and installing the SDK dependencies, run
 `npm --prefix packages/sdk exec -- playwright-core install chromium` once,
-then run the full local test.
+then run the full local test with synthetic CoinGecko responses.
 
 ```sh
 npm --prefix packages/sdk run test:browser
 ```
 
-The test starts a disposable validator and a local web server. Chromium uses a
-virtual passkey to enroll a wallet. It then registers a Falcon key, activates
-hybrid approvals and withdraws two test tokens. The test checks the recipient
-balance and the confirmed receipt.
+Chromium tests market lookup, missing and thin markets, chart ranges, and price
+refreshes. It also enrolls a virtual passkey on a disposable Solana validator,
+enables Falcon, and confirms that the mint, amount and recipient in the
+withdrawal preview match the resulting transfer.
 
-To try the demo with your own passkey, run a fresh local validator in one terminal.
+To try the full flow with your own passkey, preload the demo mint and run a
+fresh local validator in another terminal. The fixture mirrors the USDC mint
+address so the approval screen can show market data for the same address.
+The displayed price refers to mainnet and the issued test tokens have no USD
+value.
 
 ```sh
+mkdir -p target
+node packages/sdk/examples/local-wallet/write-test-mint.mjs target/solqkit-demo-mint.json
 solana-test-validator --ledger target/local-demo-ledger --bind-address 127.0.0.1 \
   --rpc-port 17899 --faucet-port 17901 \
-  --bpf-program HeDayQVgn2JVE6abC2JWBjMB2R82gUYG2iwBu3xHVr1m target/deploy/solqkit_wallet.so
+  --bpf-program HeDayQVgn2JVE6abC2JWBjMB2R82gUYG2iwBu3xHVr1m target/deploy/solqkit_wallet.so \
+  --account EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v target/solqkit-demo-mint.json
 ```
 
-In another terminal, run `npm --prefix packages/sdk run demo` and open
-<http://localhost:4173>. The demo creates a local fee payer and test mint.
-Keep the tab open until the withdrawal finishes because the demo Falcon
-key lives in memory.
+Open **Test Wallet** in the running demo. Keep the tab open through the
+withdrawal because the demo Falcon key lives in memory. Reuse the mint JSON
+if it already exists and choose a new ledger path when changing genesis
+fixtures.
 
 ## Browser extension
 
