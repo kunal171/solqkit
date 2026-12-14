@@ -42,7 +42,7 @@ export function stats(entries) {
 export function attribution(asOf) {
   const row = document.createElement("p");
   row.className = "attribution";
-  const link = text("a", "Data by Coingecko API");
+  const link = text("a", "Powered by CoinGecko API", "coingecko-credit");
   link.href = "https://www.coingecko.com/api";
   row.append(link);
   if (asOf) row.append(` · Updated ${new Date(asOf).toLocaleTimeString()}`);

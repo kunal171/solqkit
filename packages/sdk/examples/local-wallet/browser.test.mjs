@@ -137,6 +137,8 @@ test("Token Review and Hot Tokens use market data, charts and periodic quotes", 
   const reviewButton = page.getByRole("button", { name: "Review token" });
   await reviewButton.click();
   await page.locator("#token-result").getByText("USD Coin · USDC").waitFor();
+  assert.equal(await page.locator("#token-result").getByRole("link", { name: "Powered by CoinGecko API" }).getAttribute("href"),
+    "https://www.coingecko.com/api");
   assert.match(await page.locator("#token-result").textContent(), /\$1\.0004/);
   await mintField.fill(thinMint);
   await reviewButton.click();
