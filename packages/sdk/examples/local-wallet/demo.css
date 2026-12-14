@@ -48,6 +48,7 @@ dd { margin: .3rem 0 0; overflow-wrap: anywhere; }
 .stats .address { font-size: .88rem; }
 .notice { color: var(--warning); }
 .attribution { font-size: .8rem; }
+.coingecko-credit { font-weight: 650; }
 .result { margin-top: 1.25rem; }
 .transfer-details { margin: 1rem 0; display: grid; gap: .65rem; }
 .transfer-details div { display: grid; gap: .35rem; grid-template-columns: minmax(6rem, .25fr) minmax(0, 1fr); }
