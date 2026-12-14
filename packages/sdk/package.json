@@ -27,7 +27,10 @@
     "prepack": "npm run build && node -e \"require('node:fs').copyFileSync('../../LICENSE', 'dist/LICENSE')\"",
     "test": "npm run build && node --test test/*.test.mjs",
     "demo": "npm run build && node examples/local-wallet/serve.mjs",
-    "test:browser": "npm run build && node --test examples/local-wallet/browser.test.mjs"
+    "test:browser": "npm run build && node --test examples/local-wallet/browser.test.mjs",
+    "check:extension": "npm run build && tsc --project examples/extension/tsconfig.json",
+    "demo:extension": "npm run check:extension && node examples/extension/demo.mjs",
+    "test:extension": "npm run check:extension && node --test examples/extension/connection.test.mjs"
   },
   "engines": {
     "node": ">=22.12.0"
