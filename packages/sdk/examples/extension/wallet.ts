@@ -1,32 +1,8 @@
 import { registerExtensionWallet } from "../../dist/extension.js";
 import {
-  chain, consentLifetime, isRecord, isSite, type AppRequest, type Decision,
+  chain, consentLifetime, isRecord, isSite, type Decision, type WithdrawalResult,
 } from "./protocol.js";
-
-/** Crosses the page-to-content-script boundary with one correlated response. */
-function request<T>(message: AppRequest): Promise<T> {
-  const id = crypto.randomUUID();
-  return new Promise((resolve, reject) => {
-    function receive(event: MessageEvent<unknown>) {
-      const data = event.data;
-      if (event.source !== window || event.origin !== location.origin || !isRecord(data)
-        || data.type !== "solqkit:response" || data.id !== id || !isRecord(data.reply)) return;
-      cleanup();
-      if (data.reply.ok === true) resolve(data.reply.value as T);
-      else reject(new Error(typeof data.reply.error === "string" ? data.reply.error : "SolQKit request failed"));
-    }
-    const timer = setTimeout(() => {
-      cleanup();
-      reject(new Error("SolQKit extension did not respond"));
-    }, 5_000);
-    function cleanup() {
-      window.removeEventListener("message", receive);
-      clearTimeout(timer);
-    }
-    window.addEventListener("message", receive);
-    window.postMessage({ type: "solqkit:request", id, request: message }, location.origin);
-  });
-}
+import { request } from "./transport.js";
 
 /** Consent is kept in the extension worker. Poll only while a prompt is pending. */
 async function connect() {
@@ -60,7 +36,10 @@ if (isSite(location.origin) && window === window.top) {
           || account.publicKey.some((byte: unknown) => typeof byte !== "number" || !Number.isInteger(byte) || byte < 0 || byte > 255)) {
           throw new Error("Invalid SolQKit account");
         }
-        return { address: account.address, publicKey: Uint8Array.from(account.publicKey), chains: [chain], features: [] };
+        return {
+          address: account.address, publicKey: Uint8Array.from(account.publicKey), chains: [chain],
+          features: account.canWithdraw === true ? ["solqkit:withdraw"] : [],
+        };
       });
     },
     connect,
@@ -70,6 +49,23 @@ if (isSite(location.origin) && window === window.top) {
         if (event.source === window && event.origin === location.origin
           && isRecord(event.data) && event.data.type === "solqkit:accountsChanged") listener();
       });
+    },
+  }, {
+    version: "1.0.0",
+    async withdraw(transfer) {
+      const requestId = crypto.randomUUID();
+      const expiresAt = Date.now() + consentLifetime;
+      await request({ type: "solqkit:app", method: "withdraw", requestId, expiresAt, transfer });
+      // After submission begins, allow time for confirmation without resending.
+      const confirmationDeadline = expiresAt + 120_000;
+      while (Date.now() < confirmationDeadline) {
+        const result = await request<WithdrawalResult>({ type: "solqkit:app", method: "withdrawalStatus", requestId });
+        if (result.decision === "confirmed") return { signature: result.signature };
+        if (result.decision === "rejected") throw new Error("Withdrawal declined");
+        if (result.decision === "failed") throw new Error("Withdrawal did not confirm. Check the wallet before trying again.");
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+      throw new Error("Withdrawal confirmation timed out. Check the wallet before trying again.");
     },
   });
 }

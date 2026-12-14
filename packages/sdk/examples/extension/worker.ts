@@ -1,9 +1,11 @@
+import { PublicKey } from "@solana/web3.js";
+import { connectedSites, documentAlive, getSource, granted, grantKey, notifyTabs, sameSource, type Source } from "./browser.js";
+import { activeFixture, pendingWithdrawals, revokeWithdrawals, withdrawalFromApp, withdrawalFromApproval, withdrawalFromPopup } from "./withdrawals.js";
 import {
-  consentLifetime, isAppRequest, isRecord, isRequestId, isSite, origins,
+  approvalOrigin, consentLifetime, isAppRequest, isApprovalRequest, isRecord, isRequestId, isSite,
   type Account, type AppRequest, type Decision, type PopupState, type Reply, type Site,
 } from "./protocol.js";
 
-type Source = { origin: Site; tabId: number; documentId: string };
 type Request = Source & { requestId: string; expiresAt: number; decision: Decision };
 
 const account: Account = {
@@ -12,7 +14,6 @@ const account: Account = {
   publicKey: [206, 137, 214, 217, 65, 70, 66, 116, 140, 180, 82, 169, 210, 9, 83, 137,
     66, 67, 163, 5, 213, 4, 82, 246, 170, 118, 42, 224, 59, 22, 10, 118],
 };
-const grantKey = (origin: Site) => `site:${origin}`;
 const pendingKey = (id: string) => `request:${id}`;
 
 // Serialize grant decisions and disconnects. Each operation rechecks the
@@ -25,25 +26,6 @@ function serial<T>(operation: () => Promise<T>) {
   return result;
 }
 
-function getSource(sender: chrome.runtime.MessageSender): Source {
-  const { origin, tab, documentId, frameId, documentLifecycle } = sender;
-  if (!isSite(origin) || tab?.id === undefined || !documentId
-    || frameId !== 0 || documentLifecycle !== "active") {
-    throw new Error("This page is outside the SolQKit demo origins");
-  }
-  return { origin, tabId: tab.id, documentId };
-}
-
-function sameSource(request: Request, source: Source) {
-  return request.origin === source.origin && request.tabId === source.tabId
-    && request.documentId === source.documentId;
-}
-
-async function granted(origin: Site) {
-  const key = grantKey(origin);
-  return (await chrome.storage.local.get(key))[key] === true;
-}
-
 /** Session storage preserves unfinished requests across worker restarts. */
 async function liveRequests(): Promise<Request[]> {
   const now = Date.now();
@@ -54,15 +36,9 @@ async function liveRequests(): Promise<Request[]> {
   return entries.filter(([, request]) => request.expiresAt > now).map(([, request]) => request);
 }
 
-/** A change notification carries no account data. Each page reads its own grant. */
-async function notifyTabs() {
-  const tabs = await chrome.tabs.query({});
-  await Promise.allSettled(tabs.flatMap(({ id }) =>
-    id === undefined ? [] : [chrome.tabs.sendMessage(id, { type: "solqkit:accountsChanged" })]));
-}
-
 async function revoke(origin: Site) {
   await chrome.storage.local.remove(grantKey(origin));
+  await revokeWithdrawals(origin);
   const requests = (await liveRequests()).filter((request) => request.origin === origin);
   await chrome.storage.session.remove(requests.map((request) => pendingKey(request.requestId)));
   await notifyTabs();
@@ -70,8 +46,17 @@ async function revoke(origin: Site) {
 
 async function fromApp(request: AppRequest, source: Source): Promise<unknown> {
   switch (request.method) {
-    case "accounts":
-      return await granted(source.origin) ? [account] : [];
+    case "accounts": {
+      if (!await granted(source.origin)) return [];
+      const fixture = await activeFixture();
+      if (!fixture) return [account];
+      const address = fixture.transfer.wallet;
+      return [{ address, publicKey: Array.from(new PublicKey(address).toBytes()), canWithdraw: true }] satisfies Account[];
+    }
+    case "testTransfer":
+    case "withdraw":
+    case "withdrawalStatus":
+      return withdrawalFromApp(request, source);
     case "disconnect":
       return revoke(source.origin);
     case "connect": {
@@ -105,12 +90,15 @@ async function fromApp(request: AppRequest, source: Source): Promise<unknown> {
 async function fromPopup(message: Record<string, unknown>): Promise<unknown> {
   if (message.method === "status") {
     const active = await liveRequests();
-    const connected = await Promise.all(origins.map(async (origin) => await granted(origin) ? origin : null));
     return {
       requests: active.filter((request) => request.decision === "pending")
         .map(({ requestId, origin }) => ({ requestId, origin })),
-      connected: connected.filter((origin) => origin !== null),
+      connected: await connectedSites(),
+      withdrawals: await pendingWithdrawals(),
     } satisfies PopupState;
+  }
+  if (isRequestId(message.requestId) && (message.method === "reviewWithdrawal" || message.method === "rejectWithdrawal")) {
+    return withdrawalFromPopup(message.requestId, message.method === "reviewWithdrawal");
   }
   if (message.method === "revoke" && isSite(message.origin)) return revoke(message.origin);
   if (message.method === "decide" && isRequestId(message.requestId) && typeof message.approve === "boolean") {
@@ -122,10 +110,7 @@ async function fromPopup(message: Record<string, unknown>): Promise<unknown> {
     if (message.approve) {
       // Chrome targets the initiating document. A reused or closed tab cannot
       // receive approval intended for the former page.
-      const alive = await chrome.tabs.sendMessage(
-        pending.tabId, { type: "solqkit:ping" }, { documentId: pending.documentId },
-      ).catch(() => false);
-      if (alive !== true) {
+      if (!await documentAlive(pending)) {
         await chrome.storage.session.remove(key);
         throw new Error("The requesting page is no longer open");
       }
@@ -144,7 +129,18 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse: (r
   if (sender.id !== chrome.runtime.id || !isRecord(message)) return false;
   const work = async () => {
     await trustedStorage;
-    if (isAppRequest(message)) return fromApp(message, getSource(sender));
+    if (isAppRequest(message)) {
+      const source = getSource(sender);
+      if (!isSite(source.origin)) throw new Error("This page is outside the SolQKit demo origins");
+      return fromApp(message, source);
+    }
+    if (isApprovalRequest(message)) {
+      const source = getSource(sender);
+      if (source.origin !== approvalOrigin || sender.url !== approvalOrigin + "/") {
+        throw new Error("This page is outside the LocalNet wallet approval origin");
+      }
+      return withdrawalFromApproval(message, source);
+    }
     if (message.type === "solqkit:popup" && sender.url === chrome.runtime.getURL("popup.html")) {
       return fromPopup(message);
     }
