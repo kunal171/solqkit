@@ -29,7 +29,7 @@ can run against a local validator.
 | **2. LocalNet extension withdrawal** | Connect the extension to the existing approval page and SDK. Add a typed legacy SPL withdrawal and return the confirmed transaction signature to the app. | A browser test withdraws tokens with a passkey and Falcon. It also covers rejection, expiry, changed transfer details, duplicate requests, and a worker restart while approval is pending. |
 | **3. Key storage and Devnet** | Add encrypted Falcon key storage and a restorable backup. Document Devnet deployment, its program ID and WebAuthn configuration, and a reproducible smoke test. | Restore the wallet in a fresh browser profile, complete a hybrid Devnet withdrawal, and verify the balance and receipt. After a lost confirmation, check the original signature before retrying. |
 | **4. Outcomia and SDK release** | Connect Outcomia through SolQKit. Keep its browser-wallet linking flow and publish the core SDK and extension connector with a standalone Next.js example. | Outcomia and the starter app both complete a Devnet withdrawal. A fresh project can install the packages, build the example, and follow the same steps from the docs. |
-| **5. Mobile and sponsorship** | Add phone approval and a sponsored fee service. Reuse the Outcomia trading adapter for short sessions with a fresh approval for each withdrawal. | A phone can approve the wallet flow on Devnet. Tests cover fee quotas, duplicate requests, session expiry and revocation, and an attempted withdrawal using a trading session. |
+| **5. Mobile and wallet service** | Add phone approvals and a hosted API for wallet onboarding, fee sponsorship, and transaction receipts. Reuse the Outcomia trading adapter for short sessions with a fresh approval for each withdrawal. | A phone can approve the wallet flow on Devnet. Tests cover app isolation, fee quotas, duplicate requests, session expiry and revocation, and independent submission during a service outage. |
 | **6. Wallet policies and launch readiness** | Design passkey rotation, Falcon rotation, and recovery policies. Add deployment checks, upgrade-authority controls, and release verification. | LocalNet and Devnet tests exercise rotation and recovery, show that revoked keys and stale approvals fail, and record program build hashes, transaction sizes, and compute usage. Complete an independent security review before recommending production use. |
 
 ## Integration design
@@ -58,6 +58,28 @@ can run against a local validator.
 - **Sponsors and app adapters.** The sponsor pays fees and submits validated
   instructions. Keep its budget and permissions separate from custody. Scope
   each session to explicit actions and expiry, starting with Outcomia trading.
+
+## Wallet service and optional MPC
+
+Start the wallet-as-a-service API with the existing passkey and Falcon PDA.
+Give apps scoped access to onboarding, sponsored submission, and receipt
+lookup. Spending keys stay with the user. Document how a user can submit
+from the wallet's configured WebAuthn origin with a different fee payer when
+the hosted API is unavailable. Publish who controls program upgrades and
+what that authority can change before describing the service as
+self-custodial.
+[Solana program deployment](https://solana.com/developers/docs/core/programs/program-deployment)
+
+After the first wallet service release, evaluate MPC as a separate wallet
+mode for apps that need standard Solana transaction signatures. Start with
+a reviewed 2-of-3 threshold Ed25519 signer. The user holds a device share
+and an offline recovery share, and SolQKit holds an optional co-signing
+share. Verify that the service share alone cannot sign and that both
+user-held shares can recover and sign while the service is offline. Include
+share rotation and lost-device recovery in the Devnet tests. Ed25519 MPC
+uses classical signatures. The PDA wallet continues to use passkey and
+Falcon approvals.
+[FROST Ed25519 specification](https://www.rfc-editor.org/rfc/rfc9591.html#section-6.1)
 
 ## After the first release
 
