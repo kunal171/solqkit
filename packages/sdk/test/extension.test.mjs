@@ -37,3 +37,33 @@ test("wallet discovery advertises connection features and silent connection avoi
   assert.deepEqual(wallet.accounts, []);
   assert.deepEqual(changes, [[account], []]);
 });
+
+test("a newer account notification supersedes a stale connection response", async (t) => {
+  globalThis.window = new EventTarget();
+  t.after(() => { delete globalThis.window; });
+  const account = { address: "fixture", publicKey: new Uint8Array(32), chains: ["solana:localnet"], features: [] };
+  const reads = [];
+  let update;
+  let startRead;
+  const nextRead = () => new Promise((resolve) => { startRead = resolve; });
+  const initialRead = nextRead();
+  const wallet = registerExtensionWallet({ name: "Test wallet", icon: "data:image/png;base64,", chains: account.chains }, {
+    accounts() {
+      return new Promise((resolve) => { reads.push(resolve); startRead(); });
+    },
+    async connect() {},
+    async disconnect() {},
+    onAccountsChanged(listener) { update = listener; },
+  });
+  await initialRead;
+  reads.shift()([]);
+  const connectedRead = nextRead();
+  const connected = wallet.features["standard:connect"].connect();
+  await connectedRead;
+  const notificationRead = nextRead();
+  update();
+  await notificationRead;
+  reads.shift()([]);
+  reads.shift()([account]);
+  assert.deepEqual(await connected, { accounts: [account] });
+});

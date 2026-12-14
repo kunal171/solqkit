@@ -25,7 +25,7 @@ export function registerExtensionWallet(
   connection: ExtensionConnection,
 ): SolQKitExtensionWallet {
   let accounts: readonly WalletAccount[] = [];
-  let latestRead = 0;
+  let latestRead = Promise.resolve(accounts);
   const listeners = new Set<StandardEventsListeners["change"]>();
 
   function publish(next: readonly WalletAccount[]) {
@@ -33,22 +33,32 @@ export function registerExtensionWallet(
       const previous = accounts[index];
       return account.address === previous.address
         && account.chains.join() === previous.chains.join()
-        && account.features.join() === previous.features.join();
+        && account.features.join() === previous.features.join()
+        && account.label === previous.label
+        && account.icon === previous.icon
+        && account.publicKey.length === previous.publicKey.length
+        && account.publicKey.every((byte, index) => byte === previous.publicKey[index]);
     })) return;
     accounts = next;
     for (const listener of listeners) listener({ accounts });
   }
 
-  async function refresh() {
-    const read = ++latestRead;
-    try {
-      const current = await connection.accounts();
-      if (read === latestRead) publish(current);
-    } catch (error) {
-      if (read === latestRead) publish([]);
-      throw error;
-    }
-    return accounts;
+  function refresh(): Promise<readonly WalletAccount[]> {
+    const read: Promise<readonly WalletAccount[]> = Promise.resolve().then(() => connection.accounts()).then(
+      (current) => {
+        // A newer snapshot may have started while connection was resolving.
+        if (read !== latestRead) return latestRead;
+        publish(current);
+        return accounts;
+      },
+      (error: unknown) => {
+        if (read !== latestRead) return latestRead;
+        publish([]);
+        throw error;
+      },
+    );
+    latestRead = read;
+    return read;
   }
 
   const wallet: SolQKitExtensionWallet = {
@@ -67,7 +77,7 @@ export function registerExtensionWallet(
         version: "1.0.0",
         async disconnect() {
           await connection.disconnect();
-          ++latestRead;
+          latestRead = Promise.resolve([]);
           publish([]);
         },
       },
