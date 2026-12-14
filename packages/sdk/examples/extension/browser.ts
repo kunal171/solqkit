@@ -21,10 +21,17 @@ export async function documentAlive({ tabId, documentId }: Source) {
 
 export const grantKey = (origin: Site) => `site:${origin}`;
 
-export async function granted(origin: string) {
-  if (!isSite(origin)) return false;
+/** A new connection grant has a new identity, even for the same origin. */
+export async function siteGrant(origin: string): Promise<string | null> {
+  if (!isSite(origin)) return null;
   const key = grantKey(origin);
-  return (await chrome.storage.local.get(key))[key] === true;
+  const value: unknown = (await chrome.storage.local.get(key))[key];
+  // The connection-only demo stored a boolean grant.
+  return value === true ? "legacy" : typeof value === "string" ? value : null;
+}
+
+export async function granted(origin: string) {
+  return await siteGrant(origin) !== null;
 }
 
 /** Public account changes carry no data. Each site reads its own grant. */

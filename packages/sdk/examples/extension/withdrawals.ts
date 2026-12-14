@@ -1,16 +1,17 @@
 import { PublicKey } from "@solana/web3.js";
-import { documentAlive, granted, notifyTabs, sameSource, type Source } from "./browser.js";
+import { documentAlive, notifyTabs, sameSource, siteGrant, type Source } from "./browser.js";
 import {
   consentLifetime, type ApprovalRequest, type TestTransfer, type WithdrawalRequest,
   type WithdrawalResult, type WithdrawalReview,
 } from "./protocol.js";
 
 type Fixture = Source & { transfer: TestTransfer };
-type Stage = "pending" | "reviewing" | "authorizing" | WithdrawalResult["decision"];
+type Stage = "reviewing" | "authorizing" | WithdrawalResult["decision"];
 
 /** The worker owns the immutable transfer and its originating and approving documents. */
 type Request = Source & WithdrawalReview & {
   fixture: Fixture;
+  grant: string;
   expiresAt: number;
   stage: Stage;
   signature?: string;
@@ -57,7 +58,7 @@ export async function activeFixture() {
 /** Recheck consent and both exact documents at review and on each submit. */
 async function requireLive(request: Request) {
   if (request.expiresAt <= Date.now()) throw new Error("Withdrawal request expired");
-  if (request.revoked || !await granted(request.origin) || !await documentAlive(request)) {
+  if (request.revoked || await siteGrant(request.origin) !== request.grant || !await documentAlive(request)) {
     throw new Error("The requesting site disconnected or closed");
   }
   const fixture = await activeFixture();
@@ -77,18 +78,21 @@ function result(request: Request): WithdrawalResult {
 }
 
 export async function withdrawalFromApp(message: WithdrawalRequest, source: Source) {
-  if (!await granted(source.origin)) throw new Error("Connect this site before requesting a withdrawal");
+  const grant = await siteGrant(source.origin);
+  if (!grant) throw new Error("Connect this site before requesting a withdrawal");
   if (message.method === "testTransfer") return (await activeFixture())?.transfer ?? null;
   if (message.method === "withdrawalStatus") {
     const request = await read(message.requestId);
-    if (!sameSource(request, source)) throw new Error("Withdrawal request belongs to another page");
+    if (!sameSource(request, source) || request.grant !== grant) {
+      throw new Error("Withdrawal request belongs to another page or connection");
+    }
     return result(request);
   }
 
   const { requestId, transfer, expiresAt } = message;
   const existing = await get<Request>(requestKey(requestId));
   if (existing) {
-    if (!sameSource(existing, source) || !sameTransfer(existing.transfer, transfer)
+    if (!sameSource(existing, source) || existing.grant !== grant || !sameTransfer(existing.transfer, transfer)
       || existing.transfer.amount !== transfer.amount || existing.expiresAt !== expiresAt) {
       throw new Error("Withdrawal request ID is already in use");
     }
@@ -109,7 +113,7 @@ export async function withdrawalFromApp(message: WithdrawalRequest, source: Sour
     throw new Error("Too many recent withdrawals for this site");
   }
   await save({
-    ...source, fixture, requestId, transfer: { ...fixture.transfer, amount: transfer.amount },
+    ...source, fixture, grant, requestId, transfer: { ...fixture.transfer, amount: transfer.amount },
     expiresAt, stage: "pending",
   });
   return { decision: "pending" } satisfies WithdrawalResult;

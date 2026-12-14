@@ -9,7 +9,7 @@ export const consentLifetime = 90_000;
 
 export type Site = (typeof origins)[number];
 export type Account = { address: string; publicKey: number[]; canWithdraw?: boolean };
-export type Reply = { ok: true; value: unknown } | { ok: false; error: string };
+export type Reply = { ok: true; value: unknown } | { ok: false; error: string; unavailable?: true };
 export type TestTransfer = Omit<ExtensionWithdrawal, "amount">;
 
 export type WithdrawalRequest =

@@ -114,7 +114,7 @@ async function fromPopup(message: Record<string, unknown>): Promise<unknown> {
         await chrome.storage.session.remove(key);
         throw new Error("The requesting page is no longer open");
       }
-      await chrome.storage.local.set({ [grantKey(pending.origin)]: true });
+      await chrome.storage.local.set({ [grantKey(pending.origin)]: crypto.randomUUID() });
     }
     await chrome.storage.session.set({
       [key]: { ...pending, decision: message.approve ? "approved" : "rejected" },

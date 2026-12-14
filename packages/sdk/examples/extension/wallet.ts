@@ -2,7 +2,7 @@ import { registerExtensionWallet } from "../../dist/extension.js";
 import {
   chain, consentLifetime, isRecord, isSite, type Decision, type WithdrawalResult,
 } from "./protocol.js";
-import { request } from "./transport.js";
+import { ExtensionUnavailable, request } from "./transport.js";
 
 /** Consent is kept in the extension worker. Poll only while a prompt is pending. */
 async function connect() {
@@ -58,11 +58,20 @@ if (isSite(location.origin) && window === window.top) {
       await request({ type: "solqkit:app", method: "withdraw", requestId, expiresAt, transfer });
       // After submission begins, allow time for confirmation without resending.
       const confirmationDeadline = expiresAt + 120_000;
+      let missed = 0;
       while (Date.now() < confirmationDeadline) {
-        const result = await request<WithdrawalResult>({ type: "solqkit:app", method: "withdrawalStatus", requestId });
-        if (result.decision === "confirmed") return { signature: result.signature };
-        if (result.decision === "rejected") throw new Error("Withdrawal declined");
-        if (result.decision === "failed") throw new Error("Withdrawal did not confirm. Check the wallet before trying again.");
+        try {
+          const result = await request<WithdrawalResult>({ type: "solqkit:app", method: "withdrawalStatus", requestId });
+          missed = 0;
+          if (result.decision === "confirmed") return { signature: result.signature };
+          if (result.decision === "rejected") throw new Error("Withdrawal declined");
+          if (result.decision === "failed") throw new Error("Withdrawal did not confirm. Check the wallet before trying again.");
+        } catch (error) {
+          // An interrupted status read is safe to repeat. The original transfer
+          // request and on-chain submission are never sent again here.
+          if (!(error instanceof ExtensionUnavailable)) throw error;
+          if (++missed >= 3) throw new Error("Lost contact with SolQKit. Check the wallet before trying again.");
+        }
         await new Promise((resolve) => setTimeout(resolve, 250));
       }
       throw new Error("Withdrawal confirmation timed out. Check the wallet before trying again.");

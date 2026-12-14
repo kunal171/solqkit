@@ -1,5 +1,7 @@
 import { isRecord, type AppRequest, type ApprovalRequest } from "./protocol.js";
 
+export class ExtensionUnavailable extends Error {}
+
 /** Crosses the page-to-content-script boundary with one correlated response. */
 export function request<T>(message: AppRequest | ApprovalRequest): Promise<T> {
   const id = crypto.randomUUID();
@@ -10,11 +12,14 @@ export function request<T>(message: AppRequest | ApprovalRequest): Promise<T> {
         || data.type !== "solqkit:response" || data.id !== id || !isRecord(data.reply)) return;
       cleanup();
       if (data.reply.ok === true) resolve(data.reply.value as T);
-      else reject(new Error(typeof data.reply.error === "string" ? data.reply.error : "SolQKit request failed"));
+      else {
+        const ErrorType = data.reply.unavailable === true ? ExtensionUnavailable : Error;
+        reject(new ErrorType(typeof data.reply.error === "string" ? data.reply.error : "SolQKit request failed"));
+      }
     }
     const timer = setTimeout(() => {
       cleanup();
-      reject(new Error("SolQKit extension did not respond"));
+      reject(new ExtensionUnavailable("SolQKit extension did not respond"));
     }, 5_000);
     function cleanup() {
       window.removeEventListener("message", receive);

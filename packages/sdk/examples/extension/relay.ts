@@ -9,7 +9,7 @@ if ((approvalPage || isSite(location.origin)) && window === window.top) {
     const id = data.id;
     const respond = (reply: Reply) => window.postMessage({ type: "solqkit:response", id, reply }, location.origin);
     void chrome.runtime.sendMessage(data.request).then(respond, () => {
-      respond({ ok: false, error: "SolQKit extension is unavailable" });
+      respond({ ok: false, error: "SolQKit extension is unavailable", unavailable: true });
     });
   });
   chrome.runtime.onMessage.addListener((message: unknown, sender, respond) => {
