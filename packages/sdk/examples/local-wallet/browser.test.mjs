@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { chromium } from "playwright-core";
 import { origin } from "./config.mjs";
@@ -7,7 +8,7 @@ import { createMarketApi } from "./market-api.mjs";
 import { liquidMint, mockMarketFetch, otherMint, thinMint } from "./market-fixture.mjs";
 import { serveDemo } from "./serve.mjs";
 
-test("Chromium reviews the exact mint and amount before a hybrid test withdrawal", { timeout: 120_000 }, async (t) => {
+test("Chromium restores a Falcon backup in a fresh profile and confirms a hybrid withdrawal", { timeout: 120_000 }, async (t) => {
   const rpc = await startTestValidator(t);
   let server;
   let browser;
@@ -17,17 +18,22 @@ test("Chromium reviews the exact mint and amount before a hybrid test withdrawal
   });
   server = await serveDemo({ market: createMarketApi({ apiKey: "test-key", fetchImpl: mockMarketFetch }) });
   browser = await chromium.launch();
-  const page = await browser.newPage();
-  await enableTestPasskey(page);
   const pageErrors = [];
-  page.on("pageerror", (error) => pageErrors.push(error.message));
-  page.on("console", (message) => { if (message.type() === "error") pageErrors.push(message.text()); });
-  await page.goto(origin);
-  await page.getByRole("tab", { name: "Test Wallet" }).click();
+  async function openWalletPage() {
+    const page = await browser.newPage();
+    page.on("pageerror", (error) => pageErrors.push(error.message));
+    const authenticator = await enableTestPasskey(page);
+    await page.goto(origin);
+    await page.getByRole("tab", { name: "Test Wallet" }).click();
+    return { page, ...authenticator };
+  }
+
+  const original = await openWalletPage();
+  let page = original.page;
 
   async function step(button, status) {
     try {
-      await page.getByRole("button", { name: button }).click({ timeout: 10_000 });
+      await page.getByRole("button", { name: button, exact: true }).click({ timeout: 10_000 });
       await page.waitForFunction(
         (message) => {
           const status = document.querySelector("#status");
@@ -42,8 +48,41 @@ test("Chromium reviews the exact mint and amount before a hybrid test withdrawal
       throw new Error(`${button}: ${shown}\n${pageErrors.join("\n")}`, { cause: error });
     }
   }
+  const passphrase = "local browser backup phrase";
   await step("Create passkey wallet", "Wallet enrolled and funded with local test tokens.");
+  const originalWallet = await page.locator("#wallet").textContent();
+  await page.getByLabel("Backup passphrase", { exact: true }).fill(passphrase);
+  await page.getByLabel("Confirm backup passphrase").fill(passphrase);
   await step("Enable Falcon", "Hybrid approval is active.");
+  assert.equal(await page.getByLabel("Backup passphrase", { exact: true }).inputValue(), "");
+  const exported = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download encrypted backup" }).click();
+  const download = await exported;
+  const encryptedFile = await readFile(await download.path());
+  const stored = await page.evaluate(() => localStorage.getItem("solqkit:localnet:falcon-backup"));
+  assert.equal(encryptedFile.toString(), stored);
+  assert.ok(!stored.includes(passphrase));
+  assert.ok(!stored.includes(originalWallet));
+  const { credentials } = await original.client.send("WebAuthn.getCredentials",
+    { authenticatorId: original.authenticatorId });
+  assert.equal(credentials.length, 1);
+  await page.close();
+
+  const restored = await openWalletPage();
+  page = restored.page;
+  assert.equal(await page.evaluate(() => localStorage.length), 0);
+  await restored.client.send("WebAuthn.addCredential",
+    { authenticatorId: restored.authenticatorId, credential: credentials[0] });
+  await page.getByLabel("Encrypted backup file").setInputFiles({
+    name: "solqkit-falcon-backup.json", mimeType: "application/json", buffer: encryptedFile,
+  });
+  await page.getByLabel("Restore passphrase").fill("incorrect test passphrase");
+  await step("Restore wallet", "Incorrect passphrase or damaged Falcon backup");
+  assert.equal(await page.evaluate(() => localStorage.length), 0);
+  await page.getByLabel("Restore passphrase").fill(passphrase);
+  await step("Restore wallet", "Wallet restored. Use the original passkey to approve withdrawals.");
+  assert.equal(await page.locator("#wallet").textContent(), originalWallet);
+  assert.equal(await page.locator("#policy").textContent(), "Passkey + Falcon-512");
   await step("Review withdrawal", "Review the mint, recipient and amount before approving.");
   assert.match(await page.locator("#withdrawal-market").textContent(), /USD Coin/);
   assert.match(await page.locator("#withdrawal-market-label").textContent(), /LocalNet test tokens have no USD value/);
