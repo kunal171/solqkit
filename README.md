@@ -90,4 +90,16 @@ withdrawal because the demo Falcon key lives in memory. Reuse the mint JSON
 if it already exists and choose a new ledger path when changing genesis
 fixtures.
 
+## Browser extension
+
+The connection demo uses a public fixture wallet and two local app origins.
+Install the browser once with
+`npm --prefix packages/sdk exec -- playwright-core install chromium`, then run
+`npm --prefix packages/sdk run test:extension` to test site permissions.
+
+Run `npm --prefix packages/sdk run demo:extension` to try it manually. Use
+**Load unpacked** on `chrome://extensions` to load the printed extension
+directory. Open a test page, click **Connect SolQKit**, then approve the exact
+origin from the extension popup.
+
 [SolQKit development roadmap](docs/roadmap.md)

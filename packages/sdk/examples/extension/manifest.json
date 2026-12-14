@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "SolQKit LocalNet",
+  "version": "0.1.0",
+  "description": "Connect a SolQKit fixture wallet to a local test app.",
+  "minimum_chrome_version": "111",
+  "permissions": ["storage"],
+  "background": { "service_worker": "worker.js" },
+  "action": { "default_popup": "popup.html" },
+  "content_scripts": [
+    {
+      "matches": ["http://localhost/*"],
+      "js": ["relay.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["http://localhost/*"],
+      "js": ["wallet.js"],
+      "run_at": "document_idle",
+      "world": "MAIN"
+    }
+  ]
+}

@@ -8,6 +8,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./extension": {
+      "types": "./dist/extension.d.ts",
+      "default": "./dist/extension.js"
     }
   },
   "files": [
@@ -23,7 +27,10 @@
     "prepack": "npm run build && node -e \"require('node:fs').copyFileSync('../../LICENSE', 'dist/LICENSE')\"",
     "test": "npm run build && node --test test/*.test.mjs",
     "demo": "npm run build && node --env-file-if-exists=.env examples/local-wallet/serve.mjs",
-    "test:browser": "npm run build && node --test examples/local-wallet/browser.test.mjs"
+    "test:browser": "npm run build && node --test examples/local-wallet/browser.test.mjs",
+    "check:extension": "npm run build && tsc --project examples/extension/tsconfig.json",
+    "demo:extension": "npm run check:extension && node examples/extension/demo.mjs",
+    "test:extension": "npm run check:extension && node --test examples/extension/connection.test.mjs"
   },
   "engines": {
     "node": ">=22.12.0"
@@ -32,13 +39,18 @@
     "@anchor-lang/core": "1.2.0",
     "@simplewebauthn/browser": "14.2.0",
     "@solana/web3.js": "1.99.0",
+    "@wallet-standard/base": "1.1.1",
+    "@wallet-standard/features": "1.1.1",
+    "@wallet-standard/wallet": "1.1.1",
     "buffer": "6.0.3"
   },
   "devDependencies": {
     "@noble/post-quantum": "0.8.0",
     "@solana-program/token": "0.18.0",
     "@solana/kit": "8.6.0",
+    "@types/chrome": "0.3.10",
     "@types/node": "24.12.2",
+    "@wallet-standard/app": "1.1.1",
     "esbuild": "0.28.2",
     "playwright-core": "1.56.1",
     "typescript": "5.9.3"
