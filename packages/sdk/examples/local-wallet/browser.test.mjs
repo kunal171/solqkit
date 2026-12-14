@@ -10,7 +10,10 @@ import { test } from "node:test";
 import { Connection, PublicKey } from "@solana/web3.js";
 import { chromium } from "playwright-core";
 import { origin, programId, rpcPort, rpcUrl } from "./config.mjs";
+import { createMarketApi } from "./market-api.mjs";
+import { liquidMint, mockMarketFetch } from "./market-fixture.mjs";
 import { serveDemo } from "./serve.mjs";
+import { writeTestMint } from "./write-test-mint.mjs";
 
 const artifact = process.env.SOLQKIT_SBF ?? fileURLToPath(
   new URL("../../../../target/deploy/solqkit_wallet.so", import.meta.url),
@@ -29,12 +32,15 @@ async function waitForProgram(validator) {
   throw new Error("The local validator did not load the SolQKit program");
 }
 
-test("Chromium enrolls a passkey, enables Falcon and withdraws local tokens", { timeout: 120_000 }, async (t) => {
+test("Chromium reviews the exact mint and amount before a hybrid test withdrawal", { timeout: 120_000 }, async (t) => {
   await access(artifact);
-  const ledger = await mkdtemp(join(tmpdir(), "solqkit-validator-"));
+  const sandbox = await mkdtemp(join(tmpdir(), "solqkit-validator-"));
+  const mintFixture = join(sandbox, "mint.json");
+  await writeTestMint(mintFixture);
   const validator = spawn("solana-test-validator", [
-    "--ledger", ledger, "--bind-address", "127.0.0.1", "--rpc-port", String(rpcPort),
+    "--ledger", join(sandbox, "ledger"), "--bind-address", "127.0.0.1", "--rpc-port", String(rpcPort),
     "--faucet-port", "17901", "--bpf-program", programId, artifact,
+    "--account", liquidMint, mintFixture,
   ], { stdio: ["ignore", "pipe", "pipe"] });
   let output = "";
   let spawnError;
@@ -59,7 +65,7 @@ test("Chromium enrolls a passkey, enables Falcon and withdraws local tokens", { 
           clearTimeout(kill);
         }
       }
-      await rm(ledger, { recursive: true, force: true });
+      await rm(sandbox, { recursive: true, force: true });
     }
   });
 
@@ -69,7 +75,7 @@ test("Chromium enrolls a passkey, enables Falcon and withdraws local tokens", { 
   } catch (error) {
     throw new Error(`Validator startup failed: ${spawnError ?? error}\n${output}`);
   }
-  server = await serveDemo();
+  server = await serveDemo({ market: createMarketApi({ apiKey: "test-key", fetchImpl: mockMarketFetch }) });
   browser = await chromium.launch();
   const page = await browser.newPage();
   const client = await page.context().newCDPSession(page);
@@ -88,12 +94,9 @@ test("Chromium enrolls a passkey, enables Falcon and withdraws local tokens", { 
   page.on("pageerror", (error) => pageErrors.push(error.message));
   page.on("console", (message) => { if (message.type() === "error") pageErrors.push(message.text()); });
   await page.goto(origin);
+  await page.getByRole("tab", { name: "Test Wallet" }).click();
 
-  for (const [button, status] of [
-    ["Create passkey wallet", "Wallet enrolled and funded with local test tokens."],
-    ["Enable Falcon", "Hybrid approval is active."],
-    ["Withdraw 2 test tokens", "Dual-approved withdrawal confirmed."],
-  ]) {
+  async function step(button, status) {
     try {
       await page.getByRole("button", { name: button }).click({ timeout: 10_000 });
       await page.waitForFunction(
@@ -110,12 +113,26 @@ test("Chromium enrolls a passkey, enables Falcon and withdraws local tokens", { 
       throw new Error(`${button}: ${shown}\n${pageErrors.join("\n")}`, { cause: error });
     }
   }
+  await step("Create passkey wallet", "Wallet enrolled and funded with local test tokens.");
+  await step("Enable Falcon", "Hybrid approval is active.");
+  await step("Review withdrawal", "Review the mint, recipient and amount before approving.");
+  assert.match(await page.locator("#withdrawal-market").textContent(), /USD Coin/);
+  assert.match(await page.locator("#withdrawal-market-label").textContent(), /LocalNet test tokens have no USD value/);
+  assert.match(await page.locator("#withdrawal-details").textContent(), new RegExp(liquidMint));
+
+  await page.getByLabel("Test token amount").fill("1.25");
+  assert.equal(await page.locator("#withdrawal").isVisible(), false);
+  assert.equal(await page.locator("#withdraw").isDisabled(), true);
+  await step("Review withdrawal", "Review the mint, recipient and amount before approving.");
+  assert.match(await page.locator("#withdrawal-details").textContent(), /1\.25 test tokens/);
+  const recipient = await page.locator("#withdrawal-details div").filter({ hasText: /^Recipient/ }).locator("dd").textContent();
+  await step("Approve test withdrawal", "Dual-approved withdrawal confirmed.");
   assert.equal(await page.locator("#policy").textContent(), "Passkey + Falcon-512");
-  assert.equal(await page.locator("#balance").textContent(), "2");
+  assert.equal(await page.locator("#balance").textContent(), "1.25");
   const signature = await page.locator("#receipt").textContent();
   const receipt = await rpc.getTransaction(signature, { commitment: "confirmed" });
   assert.equal(receipt?.meta?.err, null);
   assert.equal(receipt?.meta?.postTokenBalances?.some(
-    ({ uiTokenAmount }) => uiTokenAmount.amount === "2000000",
+    ({ uiTokenAmount, mint, owner }) => uiTokenAmount.amount === "1250000" && mint === liquidMint && owner === recipient,
   ), true);
 });
