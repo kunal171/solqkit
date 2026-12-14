@@ -49,6 +49,22 @@ the setup.
 The program has no Falcon recovery or downgrade. Current fees still use a
 classical Solana signer. Use test assets.
 
+## Encrypted Falcon backups
+
+Use `encryptFalconBackup` before activating a Falcon key. Save its JSON
+output in origin-scoped storage and offer an encrypted file download.
+`decryptFalconBackup` requires the same cluster, program ID, origin, RP ID,
+and passphrase. Verify the recovered wallet and Falcon key against the
+on-chain policy before using the signer.
+
+Backups include the compressed Falcon secret, the enrollment salt, and
+public passkey metadata. Restore still requires access to the original
+authenticator or synced passkey. The example keeps decrypted key material
+in the wallet tab and stores only ciphertext. Version 1 uses
+PBKDF2-HMAC-SHA-256 with 600,000 iterations and AES-256-GCM with a fresh salt
+and IV per file. [OWASP PBKDF2 guidance](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#pbkdf2) ·
+[Web Crypto AES-GCM parameters](https://developer.mozilla.org/en-US/docs/Web/API/AesGcmParams)
+
 ## Browser extension
 
 Import `registerExtensionWallet` from `solqkit/extension` to register a wallet

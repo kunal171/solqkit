@@ -85,10 +85,15 @@ solana-test-validator --ledger target/local-demo-ledger --bind-address 127.0.0.1
   --account EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v target/solqkit-demo-mint.json
 ```
 
-Open **Test Wallet** in the running demo. Keep the tab open through the
-withdrawal because the demo Falcon key lives in memory. Reuse the mint JSON
-if it already exists and choose a new ledger path when changing genesis
-fixtures.
+Open **Test Wallet** in the running demo, enroll a passkey, and set a
+passphrase before enabling Falcon. The wallet saves an encrypted backup
+before activating Falcon. Download a copy and store its passphrase
+separately. Use **Restore wallet** to unlock the saved wallet or import the
+file in another browser profile with the original passkey available.
+
+Reuse the mint JSON if it already exists and choose a new ledger path when
+changing genesis fixtures. See the [Devnet smoke test](docs/devnet-smoke.md)
+for a standalone deployment and receipt checks.
 
 ## Browser extension
 
@@ -112,8 +117,8 @@ destination, mint, and amount in the wallet tab. The confirmed transaction
 signature appears in the app. For example, 1,250,000 base units withdraw
 1.25 test tokens from the demo's six-decimal mint.
 
-Keep the LocalNet wallet tab open. It holds the test Falcon key in memory and
-is the WebAuthn approval origin. The extension stages requests and remembers
+Keep the unlocked LocalNet wallet tab open for approvals. It holds the
+decrypted test Falcon key in memory and is the WebAuthn approval origin. The extension stages requests and remembers
 their state across worker restarts. A request that loses confirmation is
 never submitted again automatically.
 

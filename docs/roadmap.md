@@ -16,7 +16,9 @@ can run against a local validator.
   transport. The package builds from source.
 - **Verification.** The Chromium LocalNet demo enrolls a virtual passkey,
   enables Falcon, and withdraws test tokens. LiteSVM covers mismatched proofs,
-  altered transfer details, and replay. The demo keeps its Falcon key in memory.
+  altered transfer details, and replay. The browser also restores an encrypted
+  Falcon backup in a fresh profile and confirms a LocalNet withdrawal with
+  the original passkey.
 - **Browser extension.** The Chrome reference connects a fixture account
   through Wallet Standard. It can also request a legacy SPL withdrawal from
   the linked LocalNet wallet and return the confirmed signature. The tests
@@ -97,6 +99,6 @@ Falcon approvals.
 
 ## Start here
 
-Milestone 3 starts with encrypted Falcon key storage and a backup that
-restores the same wallet in a fresh browser profile. After verifying restore
-on LocalNet, run the hybrid withdrawal smoke test on Devnet.
+Milestone 3 has a verified LocalNet restore. The
+[Devnet smoke test](devnet-smoke.md) still needs a standalone deployment
+and the configured HTTPS wallet origin.
