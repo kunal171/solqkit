@@ -150,7 +150,12 @@ export async function decryptFalconBackup(
   passphrase: string,
 ): Promise<FalconBackupMaterial> {
   if (typeof file !== "string" || file.length > maxFileSize) throw new Error("Invalid Falcon backup size");
-  const value: unknown = JSON.parse(file);
+  let value: unknown;
+  try {
+    value = JSON.parse(file);
+  } catch {
+    throw new Error("Invalid Falcon backup JSON");
+  }
   if (!record(value) || value.format !== format || value.version !== version) {
     throw new Error("Unsupported Falcon backup format");
   }

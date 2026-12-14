@@ -74,10 +74,29 @@
           </dl>
           <div class="actions">
             <button id="create" type="button">Create passkey wallet</button>
-            <button id="enable" type="button" disabled>Enable Falcon</button>
           </div>
-          <p id="status" role="status">The Falcon test key lives in this tab.</p>
+          <div id="backup-setup" class="result backup-fields" hidden>
+            <label for="backup-passphrase">Backup passphrase</label>
+            <input id="backup-passphrase" type="password" autocomplete="new-password" minlength="12" maxlength="1024">
+            <label for="confirm-passphrase">Confirm backup passphrase</label>
+            <input id="confirm-passphrase" type="password" autocomplete="new-password" minlength="12" maxlength="1024">
+            <p>Use a unique passphrase of at least 12 characters. Keep it separate from the backup file and retain the original passkey.</p>
+          </div>
+          <div class="actions">
+            <button id="enable" type="button" disabled>Enable Falcon</button>
+            <button id="export-backup" class="secondary" type="button" disabled>Download encrypted backup</button>
+          </div>
+          <p id="status" role="status"></p>
         </div>
+        <section id="backup-restore" class="surface backup-fields" aria-labelledby="restore-heading">
+          <h2 id="restore-heading">Restore wallet</h2>
+          <p>Unlock the backup saved in this browser or choose an encrypted backup file.</p>
+          <label for="backup-file">Encrypted backup file</label>
+          <input id="backup-file" type="file" accept=".json,application/json">
+          <label for="restore-passphrase">Restore passphrase</label>
+          <input id="restore-passphrase" type="password" autocomplete="current-password" maxlength="1024">
+          <button id="restore" type="button">Restore wallet</button>
+        </section>
         <section class="surface" aria-labelledby="extension-heading">
           <h2 id="extension-heading">Chrome demo</h2>
           <button id="link-extension" type="button" disabled>Link to Chrome demo</button>

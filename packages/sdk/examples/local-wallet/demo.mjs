@@ -1,4 +1,3 @@
-import { falcon512 } from "@noble/post-quantum/falcon.js";
 import { Connection, Keypair, PublicKey, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
 import { Buffer } from "buffer";
 import {
@@ -10,6 +9,7 @@ import { startHotTokens } from "./hot-tokens.mjs";
 import { startTabs } from "./tabs.mjs";
 import { tokenDecimals } from "./test-mint.mjs";
 import { createTestTokens } from "./test-tokens.mjs";
+import { loadBackup, prepareBackup, restoreBackup, saveBackup } from "./wallet-backup.mjs";
 import { renderTokenReview, startTokenReview, text, tokenReview } from "./token-review.mjs";
 
 // Anchor's Borsh layouts expect Buffer when the browser bundler omits it.
@@ -19,6 +19,15 @@ const connection = new Connection(rpcUrl, "confirmed");
 const program = solqkitProgram(connection, new PublicKey(programId));
 const create = document.querySelector("#create");
 const enable = document.querySelector("#enable");
+const backupSetup = document.querySelector("#backup-setup");
+const backupPassphrase = document.querySelector("#backup-passphrase");
+const confirmPassphrase = document.querySelector("#confirm-passphrase");
+const backupFile = document.querySelector("#backup-file");
+const restorePassphrase = document.querySelector("#restore-passphrase");
+const restore = document.querySelector("#restore");
+const backupRestore = document.querySelector("#backup-restore");
+const exportBackup = document.querySelector("#export-backup");
+let savedBackup = loadBackup();
 const prepare = document.querySelector("#review-withdrawal");
 const withdraw = document.querySelector("#withdraw");
 const amountInput = document.querySelector("#amount");
@@ -63,7 +72,12 @@ const refreshExtension = setupExtensionApproval({
 });
 
 function refreshButtons() {
-  create.disabled = busy || Boolean(wallet);
+  create.disabled = busy || Boolean(wallet) || Boolean(savedBackup);
+  backupSetup.hidden = !wallet || Boolean(signer);
+  backupPassphrase.disabled = confirmPassphrase.disabled = busy;
+  backupRestore.hidden = Boolean(wallet);
+  restorePassphrase.disabled = backupFile.disabled = restore.disabled = busy;
+  exportBackup.disabled = busy || !savedBackup;
   enable.disabled = busy || !wallet || enabled;
   amountInput.disabled = busy || !enabled || withdrawn;
   prepare.disabled = amountInput.disabled;
@@ -110,62 +124,100 @@ function clearReview() {
 
 amountInput.addEventListener("input", clearReview);
 
-/** Creates an in-memory signer for the local fixture's test assets. */
-function createFalconSigner() {
-  const { publicKey, secretKey } = falcon512.keygen();
-  return {
-    publicKey,
-    async sign(message) {
-      for (let attempt = 0; attempt < 16; attempt += 1) {
-        const signature = falcon512.sign(message, secretKey);
-        if (signature[0] !== 0x39) throw new Error("Expected a compressed Falcon-512 signature");
-        // The verifier accepts the compressed signature followed by zero padding.
-        if (signature.length <= 666) {
-          const wire = new Uint8Array(666);
-          wire.set(signature);
-          return wire;
-        }
-      }
-      throw new Error("Falcon signature did not fit the Solana verifier format");
-    },
-  };
+/** A restored wallet uses a fresh LocalNet fee payer. */
+async function fundedPayer() {
+  const payer = Keypair.generate();
+  const signature = await connection.requestAirdrop(payer.publicKey, 1_000_000_000);
+  const recent = await connection.getLatestBlockhash("confirmed");
+  const funded = await connection.confirmTransaction({ ...recent, signature }, "confirmed");
+  if (funded.value.err) throw new Error("The local faucet rejected the airdrop");
+  return payer;
 }
 
-handle(create, async () => {
-  const payer = Keypair.generate();
-  const funds = await connection.requestAirdrop(payer.publicKey, 1_000_000_000);
-  const recent = await connection.getLatestBlockhash("confirmed");
-  const funded = await connection.confirmTransaction({ ...recent, signature: funds }, "confirmed");
-  if (funded.value.err) throw new Error("The local faucet rejected the airdrop");
-
-  const credential = await createWalletCredential({
-    rpId,
-    rpName: "SolQKit",
-    user: { handle: crypto.getRandomValues(new Uint8Array(32)), name: "local-demo", displayName: "Local demo" },
-  });
-  const workflow = {
+function walletWorkflow(payer, credential) {
+  return {
     program,
     payer: payer.publicKey,
     approve: passkeyApprover(credential, rpId),
     submit: (instructions) => sendAndConfirmTransaction(connection, new Transaction().add(...instructions), [payer]),
   };
-  const salt = crypto.getRandomValues(new Uint8Array(32));
-  const addresses = await enrollWallet(workflow, salt, credential.publicKey);
-  const tokens = await createTestTokens(connection, payer, addresses.authority);
-  wallet = { workflow, address: addresses.wallet, tokens };
+}
+
+async function showWallet() {
   document.querySelector("#wallet").textContent = wallet.address.toBase58();
-  policy.textContent = "Passkey";
-  balance.textContent = (await connection.getTokenAccountBalance(tokens.destination)).value.uiAmountString;
+  policy.textContent = enabled ? "Passkey + Falcon-512" : "Passkey";
+  try {
+    balance.textContent = (await connection.getTokenAccountBalance(wallet.tokens.destination)).value.uiAmountString;
+  } catch {
+    balance.textContent = "Unavailable";
+  }
+}
+
+handle(create, async () => {
+  const payer = await fundedPayer();
+  const credential = await createWalletCredential({
+    rpId,
+    rpName: "SolQKit",
+    user: { handle: crypto.getRandomValues(new Uint8Array(32)), name: "local-demo", displayName: "Local demo" },
+  });
+  const workflow = walletWorkflow(payer, credential);
+  const enrollmentSalt = crypto.getRandomValues(new Uint8Array(32));
+  const addresses = await enrollWallet(workflow, enrollmentSalt, credential.publicKey);
+  const tokens = await createTestTokens(connection, payer, addresses.authority);
+  wallet = { workflow, address: addresses.wallet, tokens, credential, enrollmentSalt };
+  await showWallet();
   status.textContent = "Wallet enrolled and funded with local test tokens.";
 });
 
 handle(enable, async () => {
-  signer ??= createFalconSigner();
+  if (!signer) {
+    const passphrase = backupPassphrase.value;
+    const confirmation = confirmPassphrase.value;
+    backupPassphrase.value = confirmPassphrase.value = "";
+    if (passphrase !== confirmation) throw new Error("The backup passphrases do not match.");
+    const prepared = await prepareBackup(wallet, passphrase);
+    savedBackup = prepared.backup;
+    signer = prepared.signer;
+  }
   await enableHybridWallet(wallet.workflow, wallet.address, signer);
   enabled = true;
-  policy.textContent = "Passkey + Falcon-512";
+  await showWallet();
   status.textContent = "Hybrid approval is active.";
 });
+
+handle(restore, async () => {
+  const file = backupFile.files[0];
+  const passphrase = restorePassphrase.value;
+  restorePassphrase.value = "";
+  if (file?.size > 16_384) throw new Error("The backup file is too large.");
+  const backup = file ? await file.text() : savedBackup;
+  if (!backup) throw new Error("Choose a SolQKit encrypted backup file.");
+  if (file && savedBackup && savedBackup !== backup) {
+    throw new Error("This browser already has a saved backup. Export it and use a fresh profile to import another.");
+  }
+  const restored = await restoreBackup(program, backup, passphrase);
+  const payer = await fundedPayer();
+  saveBackup(backup);
+  savedBackup = backup;
+  const { signer: restoredSigner, enabled: alreadyEnabled, ...restoredWallet } = restored;
+  wallet = { ...restoredWallet, workflow: walletWorkflow(payer, restored.credential) };
+  signer = restoredSigner;
+  enabled = alreadyEnabled;
+  backupFile.value = "";
+  await showWallet();
+  status.textContent = "Wallet restored. Use the original passkey to approve withdrawals.";
+});
+
+exportBackup.onclick = () => {
+  if (!savedBackup) return;
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([savedBackup], { type: "application/json" }));
+  link.download = "solqkit-falcon-backup.json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+};
+
+refreshButtons();
 
 handle(prepare, async () => {
   clearReview();

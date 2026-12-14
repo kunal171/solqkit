@@ -115,6 +115,8 @@ test("the Chrome extension returns a confirmed hybrid LocalNet withdrawal receip
   }
 
   await walletStep("Create passkey wallet", "Wallet enrolled and funded with local test tokens.");
+  await wallet.getByLabel("Backup passphrase", { exact: true }).fill("local browser backup phrase");
+  await wallet.getByLabel("Confirm backup passphrase").fill("local browser backup phrase");
   await walletStep("Enable Falcon", "Hybrid approval is active.");
   await walletStep("Link to Chrome demo", "Chrome demo linked. Keep this tab open to approve withdrawals.");
   const walletAddress = await wallet.locator("#wallet").textContent();
