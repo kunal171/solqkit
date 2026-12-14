@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "SolQKit LocalNet",
   "version": "0.1.0",
-  "description": "Connect a SolQKit fixture wallet to a local test app.",
+  "description": "Connect to local test apps and approve hybrid LocalNet withdrawals.",
   "minimum_chrome_version": "111",
   "permissions": ["storage"],
   "background": { "service_worker": "worker.js" },

@@ -18,15 +18,17 @@ can run against a local validator.
   enables Falcon, and withdraws test tokens. LiteSVM covers mismatched proofs,
   altered transfer details, and replay. The demo keeps its Falcon key in memory.
 - **Browser extension.** The Chrome reference connects a fixture account
-  through Wallet Standard. The browser test covers per-site consent, reload,
-  disconnect, and revocation on two local origins.
+  through Wallet Standard. It can also request a legacy SPL withdrawal from
+  the linked LocalNet wallet and return the confirmed signature. The tests
+  cover per-site consent, request expiry, transfer changes, duplicate
+  requests, and a service worker restart.
 
 ## Milestones
 
 | Milestone | Work | Done when |
 | --- | --- | --- |
 | **1. Extension connection ✓** | Build a Chrome extension shell, a Wallet Standard connector, and permissions per site. Use a fixture wallet to test discovery, connection, and disconnect. | Playwright connects and disconnects on one origin, verifies a separate grant on a second origin, and checks that revocation removes account access. |
-| **2. LocalNet extension withdrawal** | Connect the extension to the existing approval page and SDK. Add a typed legacy SPL withdrawal and return the confirmed transaction signature to the app. | A browser test withdraws tokens with a passkey and Falcon. It also covers rejection, expiry, changed transfer details, duplicate requests, and a worker restart while approval is pending. |
+| **2. LocalNet extension withdrawal ✓** | Connect the extension to the existing approval page and SDK. Add a typed legacy SPL withdrawal and return the confirmed transaction signature to the app. | A browser test withdraws tokens with a passkey and Falcon. It also covers rejection, expiry, changed transfer details, duplicate requests, and a worker restart while approval is pending. |
 | **3. Key storage and Devnet** | Add encrypted Falcon key storage and a restorable backup. Document Devnet deployment, its program ID and WebAuthn configuration, and a reproducible smoke test. | Restore the wallet in a fresh browser profile, complete a hybrid Devnet withdrawal, and verify the balance and receipt. After a lost confirmation, check the original signature before retrying. |
 | **4. Outcomia and SDK release** | Connect Outcomia through SolQKit. Keep its browser-wallet linking flow and publish the core SDK and extension connector with a standalone Next.js example. | Outcomia and the starter app both complete a Devnet withdrawal. A fresh project can install the packages, build the example, and follow the same steps from the docs. |
 | **5. Mobile and wallet service** | Add phone approvals and a hosted API for wallet onboarding, fee sponsorship, and transaction receipts. Reuse the Outcomia trading adapter for short sessions with a fresh approval for each withdrawal. | A phone can approve the wallet flow on Devnet. Tests cover app isolation, fee quotas, duplicate requests, session expiry and revocation, and independent submission during a service outage. |
@@ -95,6 +97,6 @@ Falcon approvals.
 
 ## Start here
 
-Build milestone 2 in small commits. Start with the typed withdrawal request
-and its approval screen, then submit through the existing SDK and verify the
-confirmed receipt in the initiating app.
+Milestone 3 starts with encrypted Falcon key storage and a backup that
+restores the same wallet in a fresh browser profile. After verifying restore
+on LocalNet, run the hybrid withdrawal smoke test on Devnet.

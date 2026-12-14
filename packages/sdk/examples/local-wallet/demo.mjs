@@ -5,6 +5,7 @@ import {
   createWalletCredential, enableHybridWallet, enrollWallet, passkeyApprover, solqkitProgram, withdrawSplTokens,
 } from "../../dist/index.js";
 import { programId, rpcUrl, rpId } from "./config.mjs";
+import { setupExtensionApproval } from "./extension-approval.mjs";
 import { startHotTokens } from "./hot-tokens.mjs";
 import { startTabs } from "./tabs.mjs";
 import { tokenDecimals } from "./test-mint.mjs";
@@ -43,12 +44,31 @@ const updateHotVisibility = startHotTokens((mint) => {
 });
 startTabs(updateHotVisibility);
 
+const refreshExtension = setupExtensionApproval({
+  handle,
+  getWallet() {
+    if (!wallet || !enabled || !signer) throw new Error("Enable Falcon on the LocalNet test wallet first");
+    return { ...wallet, signer };
+  },
+  async confirmed(signature, origin) {
+    receipt.textContent = signature;
+    status.textContent = `Dual-approved withdrawal for ${origin} confirmed.`;
+    try {
+      balance.textContent = (await connection.getTokenAccountBalance(wallet.tokens.destination)).value.uiAmountString;
+    } catch {
+      balance.textContent = "Unavailable";
+    }
+  },
+  report(message) { status.textContent = message; },
+});
+
 function refreshButtons() {
   create.disabled = busy || Boolean(wallet);
   enable.disabled = busy || !wallet || enabled;
   amountInput.disabled = busy || !enabled || withdrawn;
   prepare.disabled = amountInput.disabled;
   withdraw.disabled = busy || !review || withdrawn;
+  refreshExtension(busy, enabled);
 }
 
 function handle(button, operation) {

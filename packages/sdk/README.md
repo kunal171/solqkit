@@ -57,3 +57,27 @@ transport that handles site consent and returns public accounts. The
 [reference extension](https://github.com/kunal171/solqkit/tree/main/packages/sdk/examples/extension) uses Chrome's service worker for its
 site permissions and provides Wallet Standard connect, disconnect, and
 account change events.
+
+The optional `solqkit:withdraw` feature requests a legacy SPL withdrawal from
+the selected SolQKit account. The app sends the wallet, cluster, mint, source
+token account, recipient, destination token account, and exact base-unit
+amount. The wallet shows those fields before signing.
+
+```ts
+const withdrawal = wallet.features["solqkit:withdraw"];
+if (!withdrawal) throw new Error("This wallet does not support SolQKit withdrawals");
+
+const { signature } = await withdrawal.withdraw({
+  chain: "solana:localnet",
+  wallet: account.address,
+  mint,
+  source,
+  recipient,
+  destination,
+  amount: "1250000",
+});
+```
+
+The reference extension uses the already-open LocalNet wallet for passkey and
+Falcon approvals and returns only the confirmed signature. Its first signing
+demo accepts the linked fixture's mint and token accounts.

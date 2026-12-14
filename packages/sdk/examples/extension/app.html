@@ -14,6 +14,14 @@
       <button id="disconnect" disabled>Disconnect</button>
       <p id="status" role="status">Looking for SolQKit…</p>
       <p id="account" aria-label="Wallet account"></p>
+      <form id="withdrawal-form" hidden>
+        <h2>Withdraw LocalNet test tokens</h2>
+        <p>Enable Falcon and link this extension from the <a href="http://localhost:4173/" target="_blank" rel="noopener">LocalNet wallet</a>.</p>
+        <label for="amount">Amount in base units</label>
+        <input id="amount" value="1250000" maxlength="20" inputmode="numeric" required>
+        <button id="request-withdrawal" type="submit">Request withdrawal</button>
+        <p id="receipt" aria-label="Confirmed transaction signature"></p>
+      </form>
     </main>
     <script src="app.js" defer></script>
   </body>

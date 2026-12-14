@@ -78,6 +78,18 @@
           </div>
           <p id="status" role="status">The Falcon test key lives in this tab.</p>
         </div>
+        <section class="surface" aria-labelledby="extension-heading">
+          <h2 id="extension-heading">Chrome demo</h2>
+          <button id="link-extension" type="button" disabled>Link to Chrome demo</button>
+          <section id="extension-review" class="result" aria-label="Extension withdrawal review" hidden>
+            <h3>Review app withdrawal</h3>
+            <dl id="extension-transfer" class="transfer-details"></dl>
+            <div class="actions">
+              <button id="approve-extension" type="button">Approve with passkey and Falcon-512</button>
+              <button id="decline-extension" class="secondary" type="button">Decline withdrawal</button>
+            </div>
+          </section>
+        </section>
         <div class="surface">
           <label for="amount">Test token amount</label>
           <div class="input-row">

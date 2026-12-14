@@ -12,6 +12,9 @@ main { max-width: 35rem; margin: 3rem auto; padding: 0 1rem; }
 h1 { font-size: 1.75rem; margin: 0 0 .5rem; }
 h2 { font-size: 1rem; margin-top: 1.25rem; }
 p { color: #bbcac6; }
+a { color: #94e6cb; }
+input { font: inherit; max-width: 11rem; padding: .35rem; }
+#receipt { overflow-wrap: anywhere; }
 .row { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin: .5rem 0; }
 .row span { flex-basis: 100%; }
 button {

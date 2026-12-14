@@ -1,6 +1,7 @@
 import type { PopupState, Reply } from "./protocol.js";
 
 const requests = document.querySelector<HTMLElement>("#requests")!;
+const withdrawals = document.querySelector<HTMLElement>("#withdrawals")!;
 const connected = document.querySelector<HTMLElement>("#connected")!;
 const status = document.querySelector<HTMLElement>("#status")!;
 
@@ -49,6 +50,11 @@ async function refresh() {
       control("Connect", origin, { method: "decide", requestId, approve: true }),
       control("Reject", origin, { method: "decide", requestId, approve: false }),
     )) : ["No pending requests"]));
+    withdrawals.replaceChildren(...(list.withdrawals.length ? list.withdrawals.map(({ origin, requestId }) => row(
+      origin,
+      control("Review withdrawal", origin, { method: "reviewWithdrawal", requestId }),
+      control("Decline withdrawal", origin, { method: "rejectWithdrawal", requestId }),
+    )) : ["No pending withdrawals"]));
     connected.replaceChildren(...(list.connected.length ? list.connected.map((origin) => row(
       origin, control("Revoke", origin, { method: "revoke", origin }),
     )) : ["No connected sites"]));
