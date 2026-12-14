@@ -92,7 +92,9 @@ fixtures.
 
 ## Browser extension
 
-The connection demo uses a public fixture wallet and two local app origins.
+The Chrome demo connects two local app origins through Wallet Standard. You
+can test connection with a public fixture account or link an enrolled LocalNet
+wallet to request a Falcon-512 withdrawal.
 Install the browser once with
 `npm --prefix packages/sdk exec -- playwright-core install chromium`, then run
 `npm --prefix packages/sdk run test:extension` to test site permissions.
@@ -101,5 +103,24 @@ Run `npm --prefix packages/sdk run demo:extension` to try it manually. Use
 **Load unpacked** on `chrome://extensions` to load the printed extension
 directory. Open a test page, click **Connect SolQKit**, then approve the exact
 origin from the extension popup.
+
+For a withdrawal, start the validator and wallet using the instructions
+above. In **Test Wallet**, create the passkey wallet, enable Falcon, then click
+**Link to Chrome demo**. From the connected local app, request a withdrawal.
+Choose **Review withdrawal** in the extension and approve the source,
+destination, mint, and amount in the wallet tab. The confirmed transaction
+signature appears in the app. For example, 1,250,000 base units withdraw
+1.25 test tokens from the demo's six-decimal mint.
+
+Keep the LocalNet wallet tab open. It holds the test Falcon key in memory and
+is the WebAuthn approval origin. The extension stages requests and remembers
+their state across worker restarts. A request that loses confirmation is
+never submitted again automatically.
+
+Run the full browser flow with the wallet program built and local ports free.
+
+```sh
+npm --prefix packages/sdk run test:extension-withdrawal
+```
 
 [SolQKit development roadmap](docs/roadmap.md)
