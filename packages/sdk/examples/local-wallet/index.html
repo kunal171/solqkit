@@ -12,6 +12,7 @@
         <a class="brand" href="/">SolQKit</a>
         <nav role="tablist" aria-label="Wallet demo">
           <button id="token-tab" type="button" role="tab" aria-controls="token-panel" aria-selected="true">Token Review</button>
+          <button id="hot-tab" type="button" role="tab" aria-controls="hot-panel" aria-selected="false" tabindex="-1">Hot Tokens</button>
           <button id="wallet-tab" type="button" role="tab" aria-controls="wallet-panel" aria-selected="false" tabindex="-1">Test Wallet</button>
         </nav>
       </header>
@@ -27,6 +28,40 @@
           <p id="token-status" role="status"></p>
         </form>
         <section id="token-result" class="surface result" aria-label="Market review" hidden></section>
+      </section>
+      <section id="hot-panel" class="panel" role="tabpanel" aria-labelledby="hot-tab" hidden>
+        <div class="market-heading">
+          <div>
+            <h1>Hot tokens</h1>
+            <p>Solana tokens from CoinGecko’s trending pools over the past 24 hours.</p>
+          </div>
+          <button id="market-refresh" type="button" class="secondary">Refresh prices</button>
+        </div>
+        <p id="market-status" role="status"></p>
+        <div class="market-grid">
+          <section class="surface" aria-label="Trending tokens">
+            <h2>Trending now</h2>
+            <div id="market-list" class="market-list"></div>
+          </section>
+          <section id="market-detail" class="surface" aria-label="Selected token market data" hidden>
+            <div class="market-heading">
+              <div>
+                <h2 id="market-name"></h2>
+                <p id="market-mint" class="address"></p>
+              </div>
+              <button id="market-review" type="button" class="secondary">Review mint</button>
+            </div>
+            <div id="market-stats"></div>
+            <div id="chart-ranges" class="chart-ranges" role="group" aria-label="Chart range">
+              <button type="button" data-range="24h" aria-pressed="true">24h</button>
+              <button type="button" data-range="7d" aria-pressed="false">7d</button>
+              <button type="button" data-range="30d" aria-pressed="false">30d</button>
+            </div>
+            <canvas id="market-chart" role="img" aria-label="Pool price history" hidden></canvas>
+            <p id="chart-status" role="status"></p>
+            <div id="market-attribution"></div>
+          </section>
+        </div>
       </section>
       <section id="wallet-panel" class="panel" role="tabpanel" aria-labelledby="wallet-tab" hidden>
         <h1>LocalNet test wallet</h1>

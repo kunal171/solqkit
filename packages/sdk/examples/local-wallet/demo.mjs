@@ -5,6 +5,7 @@ import {
   createWalletCredential, enableHybridWallet, enrollWallet, passkeyApprover, solqkitProgram, withdrawSplTokens,
 } from "../../dist/index.js";
 import { programId, rpcUrl, rpId } from "./config.mjs";
+import { startHotTokens } from "./hot-tokens.mjs";
 import { startTabs } from "./tabs.mjs";
 import { tokenDecimals } from "./test-mint.mjs";
 import { createTestTokens } from "./test-tokens.mjs";
@@ -35,8 +36,12 @@ let withdrawn = false;
 let busy = false;
 let review;
 
-startTabs();
-startTokenReview();
+const openTokenReview = startTokenReview();
+const updateHotVisibility = startHotTokens((mint) => {
+  document.querySelector("#token-tab").click();
+  openTokenReview(mint);
+});
+startTabs(updateHotVisibility);
 
 function refreshButtons() {
   create.disabled = busy || Boolean(wallet);

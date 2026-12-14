@@ -51,3 +51,30 @@ dd { margin: .3rem 0 0; overflow-wrap: anywhere; }
 .transfer-details div { display: grid; gap: .35rem; grid-template-columns: minmax(6rem, .25fr) minmax(0, 1fr); }
 .transfer-details dd { margin: 0; }
 #withdrawal-market { margin: 1rem 0; padding: .8rem; border: 1px solid var(--line); border-radius: .55rem; }
+.market-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: .65rem; }
+.market-heading > div { min-width: 0; }
+.market-heading h2 { margin-bottom: 0; }
+.market-heading .address { margin: .28rem 0; }
+.secondary, .chart-ranges button { background: #223538; border-color: var(--line); color: var(--accent); }
+.market-grid { display: grid; grid-template-columns: minmax(13rem, 1fr) minmax(0, 2fr); gap: .8rem; align-items: start; }
+.market-grid > .surface { min-width: 0; }
+.market-list { display: grid; gap: .3rem; }
+.token-row { display: flex; justify-content: space-between; gap: .55rem; text-align: left; background: transparent; color: inherit; min-width: 0; }
+.token-row[aria-pressed="true"] { border-color: #4c716a; background: #243838; }
+.token-caption, .token-values { display: grid; align-content: center; min-width: 0; }
+.token-caption > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.token-caption small { color: var(--muted); }
+.token-values { text-align: right; font-variant-numeric: tabular-nums; }
+.up { color: var(--accent); }
+.down { color: #ffafab; }
+.chart-ranges { display: flex; gap: .3rem; margin: .7rem 0; }
+.chart-ranges button { padding: .28rem .65rem; font-size: .85rem; }
+.chart-ranges button[aria-pressed="true"] { background: var(--accent); color: #142420; }
+#market-chart { display: block; width: 100%; height: 260px; }
+@media (max-width: 720px) {
+  .site-header nav { width: 100%; }
+  .site-header nav button { white-space: nowrap; font-size: .9rem; padding-inline: .55rem; }
+  .market-grid { grid-template-columns: 1fr; }
+  .market-list { max-height: 14rem; overflow-y: auto; }
+  #market-chart { height: 220px; }
+}

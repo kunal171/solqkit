@@ -3,11 +3,11 @@ import { referenceMint } from "./test-mint.mjs";
 
 const thinLiquidity = 10_000;
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 });
-const smallUsd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumSignificantDigits: 4 });
+const preciseUsd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumSignificantDigits: 6 });
 
 export function formatUsd(value, precise = false) {
   if (value === null || !Number.isFinite(value)) return "Unavailable";
-  return (precise && Math.abs(value) < 1 ? smallUsd : usd).format(value);
+  return (precise ? preciseUsd : usd).format(value);
 }
 
 export async function marketRequest(route, signal) {
@@ -107,4 +107,8 @@ export function startTokenReview() {
       if (!controller.signal.aborted) status.textContent = error.message;
     }
   });
+  return (mint) => {
+    input.value = mint;
+    form.requestSubmit();
+  };
 }

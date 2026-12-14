@@ -11,7 +11,7 @@ import { Connection, PublicKey } from "@solana/web3.js";
 import { chromium } from "playwright-core";
 import { origin, programId, rpcPort, rpcUrl } from "./config.mjs";
 import { createMarketApi } from "./market-api.mjs";
-import { liquidMint, mockMarketFetch } from "./market-fixture.mjs";
+import { liquidMint, mockMarketFetch, otherMint, thinMint } from "./market-fixture.mjs";
 import { serveDemo } from "./serve.mjs";
 import { writeTestMint } from "./write-test-mint.mjs";
 
@@ -135,4 +135,68 @@ test("Chromium reviews the exact mint and amount before a hybrid test withdrawal
   assert.equal(receipt?.meta?.postTokenBalances?.some(
     ({ uiTokenAmount, mint, owner }) => uiTokenAmount.amount === "1250000" && mint === liquidMint && owner === recipient,
   ), true);
+});
+
+test("Token Review and Hot Tokens use market data, charts and periodic quotes", { timeout: 45_000 }, async (t) => {
+  let now = 1797192000000;
+  let price = "1.0004";
+  let hotRequests = 0;
+  const paths = [];
+  const market = createMarketApi({
+    apiKey: "test-key",
+    now: () => now,
+    async fetchImpl(url) {
+      paths.push(url);
+      const original = await mockMarketFetch(url);
+      if (!url.pathname.endsWith("trending_pools")) return original;
+      hotRequests += 1;
+      const response = await original.json();
+      response.data[0].attributes.base_token_price_usd = price;
+      return Response.json(response);
+    },
+  });
+  const server = await serveDemo({ market });
+  let browser;
+  t.after(async () => {
+    await browser?.close();
+    await new Promise((resolve) => server.close(resolve));
+  });
+  browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.clock.install({ time: new Date(now) });
+  await page.goto(origin);
+  const mintField = page.getByLabel("Solana mint address");
+  const reviewButton = page.getByRole("button", { name: "Review token" });
+  await reviewButton.click();
+  await page.locator("#token-result").getByText("USD Coin · USDC").waitFor();
+  assert.match(await page.locator("#token-result").textContent(), /\$1\.0004/);
+  await mintField.fill(thinMint);
+  await reviewButton.click();
+  await page.getByText(/Thin liquidity/).waitFor();
+  await mintField.fill(otherMint);
+  await reviewButton.click();
+  await page.getByText(/incomplete market data/).waitFor();
+
+  await page.getByRole("tab", { name: "Hot Tokens" }).click();
+  await page.locator("#market-chart").waitFor({ state: "visible" });
+  assert.equal(await page.locator(".token-row").count(), 2);
+  assert.equal(hotRequests, 1);
+  assert.ok(await page.locator("#market-chart").evaluate((canvas) =>
+    canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data.some((byte) => byte !== 0)));
+
+  await page.getByRole("button", { name: "7d", exact: true }).click();
+  await page.getByRole("img", { name: /^7d USD price history/ }).waitFor();
+  assert.ok(paths.some((url) => url.searchParams.get("aggregate") === "4"));
+  now += 61_000;
+  price = "1.03246";
+  await page.clock.fastForward(61_000);
+  await page.locator("#market-stats").getByText("$1.03246", { exact: true }).waitFor();
+  assert.ok(hotRequests >= 2);
+
+  await page.getByRole("button", { name: /TEST Example Token/ }).click();
+  await page.locator("#market-detail").getByRole("heading", { name: "Example Token" }).waitFor();
+  await page.getByRole("button", { name: "Review mint" }).click();
+  await page.getByText(/Thin liquidity/).waitFor();
+  assert.equal(await mintField.inputValue(), thinMint);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
 });
