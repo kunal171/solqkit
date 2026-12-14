@@ -48,3 +48,12 @@ the setup.
 
 The program has no Falcon recovery or downgrade. Current fees still use a
 classical Solana signer. Use test assets.
+
+## Browser extension
+
+Import `registerExtensionWallet` from `solqkit/extension` to register a wallet
+with Wallet Standard. It takes wallet metadata and an `ExtensionConnection`
+transport that handles site consent and returns public accounts. The
+[reference extension](https://github.com/kunal171/solqkit/tree/main/packages/sdk/examples/extension) uses Chrome's service worker for its
+site permissions and provides Wallet Standard connect, disconnect, and
+account change events.

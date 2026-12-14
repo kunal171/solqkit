@@ -17,12 +17,15 @@ can run against a local validator.
 - **Verification.** The Chromium LocalNet demo enrolls a virtual passkey,
   enables Falcon, and withdraws test tokens. LiteSVM covers mismatched proofs,
   altered transfer details, and replay. The demo keeps its Falcon key in memory.
+- **Browser extension.** The Chrome reference connects a fixture account
+  through Wallet Standard. The browser test covers per-site consent, reload,
+  disconnect, and revocation on two local origins.
 
 ## Milestones
 
 | Milestone | Work | Done when |
 | --- | --- | --- |
-| **1. Extension connection** | Build a Chrome extension shell, a Wallet Standard connector, and permissions per site. Use a fixture wallet to test discovery, connection, and disconnect. | Playwright connects and disconnects on one origin, verifies a separate grant on a second origin, and checks that revocation removes account access. |
+| **1. Extension connection ✓** | Build a Chrome extension shell, a Wallet Standard connector, and permissions per site. Use a fixture wallet to test discovery, connection, and disconnect. | Playwright connects and disconnects on one origin, verifies a separate grant on a second origin, and checks that revocation removes account access. |
 | **2. LocalNet extension withdrawal** | Connect the extension to the existing approval page and SDK. Add a typed legacy SPL withdrawal and return the confirmed transaction signature to the app. | A browser test withdraws tokens with a passkey and Falcon. It also covers rejection, expiry, changed transfer details, duplicate requests, and a worker restart while approval is pending. |
 | **3. Key storage and Devnet** | Add encrypted Falcon key storage and a restorable backup. Document Devnet deployment, its program ID and WebAuthn configuration, and a reproducible smoke test. | Restore the wallet in a fresh browser profile, complete a hybrid Devnet withdrawal, and verify the balance and receipt. After a lost confirmation, check the original signature before retrying. |
 | **4. Outcomia and SDK release** | Connect Outcomia through SolQKit. Keep its browser-wallet linking flow and publish the core SDK and extension connector with a standalone Next.js example. | Outcomia and the starter app both complete a Devnet withdrawal. A fresh project can install the packages, build the example, and follow the same steps from the docs. |
@@ -70,5 +73,6 @@ can run against a local validator.
 
 ## Start here
 
-Build milestone 1 in small commits. Add the extension shell, then the
-connector and site permissions, then the two-origin browser test.
+Build milestone 2 in small commits. Start with the typed withdrawal request
+and its approval screen, then submit through the existing SDK and verify the
+confirmed receipt in the initiating app.
