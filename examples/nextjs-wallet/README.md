@@ -105,3 +105,25 @@ The same Devnet run withdrew 1.25 test tokens to an account whose owner
 had zero SOL. The browser recovered the withdrawal signature after
 reloading. The sponsor paid 10,000 lamports in transaction fees.
 [Devnet withdrawal receipt](https://explorer.solana.com/tx/2EeuiUFobcT8rNzV4xbw72GaGQUgUgwmJ66yNYx5wk91vJSQcHJYGCJsfQQegsYfk6vmS2FsM4JSj1fh19YzCLSG?cluster=devnet)
+
+### Check the pilot before sharing it
+
+Serve the starter on the wallet deployment's configured WebAuthn HTTPS origin.
+For a subpath such as `/pilot/`, set `SOLQKIT_BASE_PATH=/pilot` for both the
+build and the starter process. The HTTPS proxy must forward the authorization
+and origin headers to the starter. Keep the sponsor on loopback and use a
+separate Devnet payer and a persistent SQLite receipt directory.
+
+With the pilot password stored in a private local file, run this from the
+starter directory:
+
+```sh
+node server/check-pilot.mjs https://your-devnet-origin.example/pilot/ /path/to/pilot-password.txt
+```
+
+The check requires a password challenge for the page and API, fetches the app
+bundle, checks the sponsor deployment and verifies that a cross-origin write
+is rejected. It does not send a transaction. For a phone test, open the same
+URL and enter `pilot` as the username. Create a wallet, reload to confirm it
+reopens, then try a withdrawal from a funded Devnet token account with an
+existing recipient token account.
