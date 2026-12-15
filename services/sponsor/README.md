@@ -97,6 +97,6 @@ fixtures. Run `npm --prefix ../../packages/sdk ci` if the SDK's local
 test dependencies are absent. The test starts its own validator, so leave
 ports 17899 and 17901 free.
 
-The first service slice covers enrollment and its receipts. The mobile
-starter integration, withdrawal sponsorship, and physical-phone Devnet
-test follow this slice.
+The [Next.js sponsored starter](../../examples/nextjs-wallet/README.md#sponsored-enrollment-pilot)
+uses these enrollment endpoints through its authenticated backend.
+Withdrawal sponsorship and physical-phone Devnet verification are next.

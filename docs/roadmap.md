@@ -116,3 +116,7 @@ both enrolled a virtual passkey and withdrew 1.25 test tokens on Devnet on
 The [enrollment sponsor](../services/sponsor) verifies passkey approvals
 and returns app-scoped receipts. LocalNet tests cover fee caps, duplicate
 requests, and receipt recovery across a service restart.
+
+The [Next.js pilot](../examples/nextjs-wallet/README.md#sponsored-enrollment-pilot)
+uses the sponsor through an authenticated server adapter. Mobile-sized
+Chromium verified enrollment and receipt recovery on LocalNet and Devnet.
