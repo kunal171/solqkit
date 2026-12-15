@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { PublicKey } from "@solana/web3.js";
 import { readApproval, verifyEnrollment } from "../approval.mjs";
@@ -75,4 +76,37 @@ test("durable receipts deduplicate attempts and bound both app and service spend
   } finally {
     reopened.close();
   }
+});
+
+test("enrollment databases retain receipts and prevent reuse of a finalized withdrawal nonce", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "solqkit-receipt-migration-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const path = join(directory, "receipts.sqlite");
+  // This is the enrollment-only schema before withdrawal sponsorship.
+  const previous = new DatabaseSync(path);
+  previous.exec(`
+    CREATE TABLE enrollments (
+      app TEXT NOT NULL, id TEXT NOT NULL, fingerprint TEXT NOT NULL,
+      wallet TEXT NOT NULL, authority TEXT NOT NULL, signature TEXT NOT NULL,
+      lastValidBlockHeight INTEGER NOT NULL, state TEXT NOT NULL, createdAt INTEGER NOT NULL,
+      PRIMARY KEY (app, id)
+    ) STRICT;
+    INSERT INTO enrollments VALUES ('alice', 'old-id', 'old-hash', 'wallet', 'authority', 'old-signature', 10, 'finalized', 1000);
+  `);
+  previous.close();
+  const receipts = openReceipts(path, "test-deployment");
+  t.after(() => receipts.close());
+  assert.equal(receipts.find("alice", "old-id").kind, "enrollment");
+  assert.equal(receipts.find("alice", "old-id").signature, "old-signature");
+  const alice = { id: "alice", dailyLimit: 3 };
+  const bob = { id: "bob", dailyLimit: 3 };
+  const withdrawal = {
+    id: "withdraw-id", fingerprint: "withdraw-hash", wallet: "wallet", authority: "authority", signature: "withdraw-signature",
+    kind: "withdrawal", nonce: "1", intent: '{"amount":"1.25"}', lastValidBlockHeight: 11,
+  };
+  assert.equal(receipts.reserve(alice, withdrawal, 4, 1001).created, true);
+  assert.equal(receipts.reserve(alice, withdrawal, 4, 1001).created, false);
+  receipts.finish(alice.id, withdrawal.id, "finalized");
+  assert.throws(() => receipts.reserve(bob, withdrawal, 4, 1001), { status: 409 });
+  assert.equal(receipts.reserve(bob, { ...withdrawal, nonce: "2" }, 4, 1001).created, true);
 });

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { SponsorError } from "./errors.mjs";
 
-const receiptRoute = /^\/v1\/enrollments\/([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/;
+const receiptRoute = /^\/v1\/(enrollments|withdrawals)\/([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/;
 const bodyLimit = 2048;
 
 function respond(response, status, body) {
@@ -20,7 +20,7 @@ async function requestJson(request) {
     size += chunk.length;
     if (size > bodyLimit) {
       request.resume();
-      throw new SponsorError(413, "Enrollment request is too large.");
+      throw new SponsorError(413, "Sponsor request is too large.");
     }
     parts.push(chunk);
   }
@@ -31,7 +31,7 @@ async function requestJson(request) {
   }
 }
 
-export function sponsorHttpServer(service, apps) {
+export function sponsorHttpServer(service, apps, withdrawals) {
   return createServer({ requestTimeout: 15000, headersTimeout: 10000 }, async (request, response) => {
     try {
       const authorization = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(request.headers.authorization ?? "");
@@ -40,12 +40,17 @@ export function sponsorHttpServer(service, apps) {
       if (request.method === "GET" && request.url === "/v1/deployment") {
         return respond(response, 200, await service.deployment());
       }
+      if (request.method === "POST" && request.url === "/v1/withdrawal-options" && withdrawals) {
+        return respond(response, 200, await withdrawals.options(await requestJson(request)));
+      }
       const route = receiptRoute.exec(request.url ?? "");
       if (!route) throw new SponsorError(404, "Sponsor route not found.");
-      const id = route[1];
-      if (request.method === "GET") return respond(response, 200, await service.lookup(app, id));
+      const [, kind, id] = route;
+      const operation = kind === "enrollments" ? service : withdrawals;
+      if (!operation) throw new SponsorError(404, "Sponsor route not found.");
+      if (request.method === "GET") return respond(response, 200, await operation.lookup(app, id));
       if (request.method === "PUT") {
-        const result = await service.submit(app, id, await requestJson(request));
+        const result = await operation.submit(app, id, await requestJson(request));
         return respond(response, result.state === "pending" ? 202 : 200, result);
       }
       response.setHeader("Allow", "GET, PUT");
