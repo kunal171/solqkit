@@ -46,3 +46,62 @@ Chromium withdrew 1.25 test tokens on LocalNet and hosted Devnet using
 a virtual passkey. The Devnet receipt shows the destination balance
 increasing from 0 to 1.25.
 [Devnet transaction](https://explorer.solana.com/tx/mNzmC6KJbat39HDVW9gxCZ3t6FF4dtFf2bAbwiNvzPkQywtHqyqWDg4gXn8wwYmTCQhKcmW17n6AgBc7FoTdUHU?cluster=devnet)
+
+## Sponsored wallet pilot
+
+Start the [enrollment sponsor](../../services/sponsor/README.md) with a
+dedicated test payer and an app token. Stop the static starter before
+using the same port for the pilot.
+
+Copy `.env.example` to `.env.sponsor.local`. Set
+`SOLQKIT_SPONSOR_APP_TOKEN` to the token configured in the sponsor service.
+Set `SOLQKIT_PILOT_PASSWORD` to an independent 32-byte base64url password.
+Generate it locally with
+`node -e 'console.log(require("node:crypto").randomBytes(32).toString("base64url"))'`.
+
+```sh
+npm ci
+npm run build:sponsored
+npm run start:sponsored
+```
+
+Open the starter and sign in as `pilot` with the pilot password.
+Choose **Create sponsored wallet** and complete passkey registration
+and approval. Use **Check enrollment** until the receipt finalizes.
+Reloading in the same tab preserves the request ID for receipt recovery.
+
+For a phone on Devnet, configure matching cluster, program ID, and HTTPS
+origin in both services. Terminate HTTPS at that exact origin and forward
+requests to the loopback Next.js server. Open the HTTPS URL on the phone.
+The pilot's backend keeps the app token and sponsor key server-side.
+
+After enrollment, fund the wallet authority's associated token account
+for your test mint. Create the recipient's associated token account for
+the same legacy SPL mint. In **Withdraw tokens**, enter the mint,
+recipient wallet, and decimal amount. Review the exact transfer and
+approve with your passkey. The sponsor pays the fee. If confirmation
+is interrupted, reload the same tab and use **Check withdrawal receipt**.
+
+### Browser verification
+
+Build the sponsored starter with its default LocalNet origin, then run
+`npm --prefix ../../services/sponsor run test:starter`. The test starts
+a validator, a sponsor with a synthetic payer, and the starter. It uses
+the SDK's Chromium fixture and drops the first enrollment and withdrawal responses before reloading
+the tab. It also attempts an altered amount and verifies that only the
+approved withdrawal was broadcast. Install the Solana and `spl-token`
+CLIs for the test token fixture.
+
+The optional Devnet test uses a dedicated funded payer file in
+`SOLQKIT_STARTER_TEST_DEVNET_PAYER`. Build with cluster `devnet`, origin
+`https://solqkit-devnet.vercel.app`, and program
+`2MEBNFFYZWwekHNNuJaH9zF9QMHR8hCiuYWgEw6G4Fo7` first. The test routes
+that origin to the local pilot in Chromium, with a virtual passkey and
+a mobile viewport. On 15 December 2026 the enrollment finalized and
+the browser recovered its original signature without a second submission.
+[Devnet enrollment receipt](https://explorer.solana.com/tx/5C9J9xRf8UBqvmhgcLL5Su9azuJYNnzxZ1m6JUGMcaytqpE1vWtrvpc3PXxa82ApRuH6WGiPHCLSJGegUmYTLe2T?cluster=devnet)
+
+The same Devnet run withdrew 1.25 test tokens to an account whose owner
+had zero SOL. The browser recovered the withdrawal signature after
+reloading. The sponsor paid 10,000 lamports in transaction fees.
+[Devnet withdrawal receipt](https://explorer.solana.com/tx/2EeuiUFobcT8rNzV4xbw72GaGQUgUgwmJ66yNYx5wk91vJSQcHJYGCJsfQQegsYfk6vmS2FsM4JSj1fh19YzCLSG?cluster=devnet)

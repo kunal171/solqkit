@@ -112,3 +112,17 @@ both enrolled a virtual passkey and withdrew 1.25 test tokens on Devnet on
 · [Outcomia withdrawal](https://explorer.solana.com/tx/3pm7tZUQVy3opr37g2AaLRgoZbgu2DjWfb3auUexnz1ZJmJiyNM9UttnqU7UrJkaGF64f3MWTsVeWnWhpRyMZXqt?cluster=devnet)
 
 [SolQKit 0.1.0 on npm](https://www.npmjs.com/package/solqkit/v/0.1.0) ships the same tarball.
+
+The [enrollment sponsor](../services/sponsor) verifies passkey approvals
+and returns app-scoped receipts. LocalNet tests cover fee caps, duplicate
+requests, and receipt recovery across a service restart.
+
+The [Next.js pilot](../examples/nextjs-wallet/README.md#sponsored-wallet-pilot)
+uses the sponsor through an authenticated server adapter. Mobile-sized
+Chromium verified enrollment and receipt recovery on LocalNet and Devnet.
+
+The pilot also sponsors legacy SPL withdrawals from passkey wallets.
+It binds the transfer to the current wallet nonce and returns the same
+receipt after an interrupted response. The Devnet browser test finalized
+a 1.25-token sponsored withdrawal and recovered its original signature.
+[Devnet withdrawal receipt](https://explorer.solana.com/tx/2EeuiUFobcT8rNzV4xbw72GaGQUgUgwmJ66yNYx5wk91vJSQcHJYGCJsfQQegsYfk6vmS2FsM4JSj1fh19YzCLSG?cluster=devnet)
