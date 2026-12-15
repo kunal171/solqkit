@@ -41,8 +41,8 @@ shows how to enable Falcon and restore an encrypted backup.
 
 ## Verified withdrawal
 
-On 15 December 2026, Chromium installed the released SDK, enrolled a
-virtual passkey, and withdrew 1.25 test tokens on LocalNet and the hosted
-Devnet starter. The Devnet receipt shows the destination balance
+On 15 December 2026, the example built with the released SDK and
+Chromium withdrew 1.25 test tokens on LocalNet and hosted Devnet using
+a virtual passkey. The Devnet receipt shows the destination balance
 increasing from 0 to 1.25.
 [Devnet transaction](https://explorer.solana.com/tx/mNzmC6KJbat39HDVW9gxCZ3t6FF4dtFf2bAbwiNvzPkQywtHqyqWDg4gXn8wwYmTCQhKcmW17n6AgBc7FoTdUHU?cluster=devnet)
