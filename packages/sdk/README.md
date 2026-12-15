@@ -4,6 +4,29 @@ Build Solana wallet instructions, enroll a browser spending credential and
 approve SPL token withdrawals. The SDK works with the standalone SolQKit
 program. It also includes the original Outcomia exchange builders.
 
+## Install
+
+Use Node.js 22.12 or newer. The GitHub release includes the installable
+npm tarball, TypeScript declarations, and the Apache 2.0 license.
+Add the SDK's dependency overrides to the root `package.json` so npm uses
+the audited versions of Anchor's TOML parser and web3.js's RPC client.
+
+```json
+{
+  "overrides": {
+    "@anchor-lang/core": { "toml": "5.0.1" },
+    "@solana/web3.js": { "jayson": "5.1.0" }
+  }
+}
+```
+
+```sh
+npm install https://github.com/kunal171/solqkit/releases/download/sdk-v0.1.0/solqkit-0.1.0.tgz
+```
+
+Import the wallet builders from `solqkit` and the Wallet Standard connector
+from `solqkit/extension`.
+
 ```ts
 import { Connection, PublicKey } from "@solana/web3.js";
 import {

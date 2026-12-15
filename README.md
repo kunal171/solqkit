@@ -131,3 +131,10 @@ npm --prefix packages/sdk run test:extension-withdrawal
 ```
 
 [SolQKit development roadmap](docs/roadmap.md)
+
+## TypeScript SDK releases
+
+Install the SDK and Wallet Standard connector from the
+[SDK release](https://github.com/kunal171/solqkit/releases/tag/sdk-v0.1.0).
+The [SDK guide](packages/sdk/README.md) covers deployment configuration,
+wallet approvals and application transports.
