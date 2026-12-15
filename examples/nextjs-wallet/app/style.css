@@ -48,3 +48,20 @@ dt { color: #46594d; font-size: .875rem; }
 dd { margin: 0; }
 code { display: block; }
 .review { border-top: 1px solid #ccd6cd; margin-top: 16px; padding-top: 16px; }
+
+.withdrawal-fields {
+  display: grid;
+  gap: 10px;
+}
+.withdrawal-fields label {
+  display: grid;
+  gap: 4px;
+}
+.withdrawal-fields input {
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid #a2b3a7;
+  border-radius: 6px;
+  font: inherit;
+}

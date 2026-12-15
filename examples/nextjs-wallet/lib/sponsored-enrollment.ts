@@ -1,9 +1,9 @@
 import { Buffer } from "buffer";
 import { PublicKey } from "@solana/web3.js";
-import { createWalletCredential, deriveWallet, fromBase64url, toBase64url, walletChallenge, WalletActions } from "solqkit";
+import { createWalletCredential, deriveWallet, fromBase64url, toBase64url, walletChallenge, WalletActions, type Action } from "solqkit";
 import type { DemoDeployment } from "./deployment";
 
-type DeploymentResponse = Pick<DemoDeployment, "cluster" | "programId" | "origin" | "rpId"> & {
+export type SponsorDeployment = Pick<DemoDeployment, "cluster" | "programId" | "origin" | "rpId"> & {
   expiresAt: number;
 };
 
@@ -32,7 +32,7 @@ export class SponsorRequestError extends Error {
   }
 }
 
-async function sponsorRequest<T>(path: string, init?: RequestInit): Promise<T> {
+export async function sponsorRequest<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, { ...init, cache: "no-store" });
   const body = await response.json().catch(() => null);
   if (!response.ok || !body) {
@@ -71,6 +71,30 @@ function validateReceipt(receipt: EnrollmentReceipt, draft: EnrollmentDraft, id:
   return receipt;
 }
 
+export function validateSponsorDeployment(sponsor: SponsorDeployment, deployment: DemoDeployment) {
+  if (sponsor.cluster !== deployment.cluster || sponsor.origin !== deployment.origin ||
+    sponsor.programId !== deployment.programId || sponsor.rpId !== deployment.rpId ||
+    !Number.isSafeInteger(sponsor.expiresAt) || sponsor.expiresAt <= 0) {
+    throw new Error("The sponsor is configured for a different deployment.");
+  }
+}
+
+export async function requestSponsorAssertion(credentialId: string, rpId: string, action: Action) {
+  const challenge = await walletChallenge(action);
+  const { startAuthentication } = await import("@simplewebauthn/browser");
+  const assertion = await startAuthentication({
+    optionsJSON: {
+      challenge: toBase64url(challenge),
+      rpId,
+      allowCredentials: [{ id: credentialId, type: "public-key" }],
+      userVerification: "required",
+      timeout: 90_000,
+    },
+  });
+  const { clientDataJSON, authenticatorData, signature } = assertion.response;
+  return { clientDataJSON, authenticatorData, signature };
+}
+
 /** Request WebAuthn approval for the exact PDA and expiry, then send the assertion once. */
 export async function submitSponsoredEnrollment(
   endpoint: string,
@@ -79,38 +103,23 @@ export async function submitSponsoredEnrollment(
   id: string,
   beforeSubmission: () => void,
 ) {
-  const sponsor = await sponsorRequest<DeploymentResponse>(endpoint + "/deployment");
-  if (sponsor.cluster !== deployment.cluster || sponsor.origin !== deployment.origin ||
-    sponsor.programId !== deployment.programId || sponsor.rpId !== deployment.rpId ||
-    !Number.isSafeInteger(sponsor.expiresAt) || sponsor.expiresAt <= 0) {
-    throw new Error("The sponsor is configured for a different deployment.");
-  }
+  const sponsor = await sponsorRequest<SponsorDeployment>(endpoint + "/deployment");
+  validateSponsorDeployment(sponsor, deployment);
   const program = new PublicKey(deployment.programId);
   const { wallet, authority, seed } = await deriveWallet(
     program, fromBase64url(draft.salt), fromBase64url(draft.publicKey),
   );
   if (wallet.toBase58() !== draft.wallet || authority.toBase58() !== draft.authority) throw new Error("The saved wallet details are invalid.");
-  const challenge = await walletChallenge({
+  const assertion = await requestSponsorAssertion(draft.credentialId, deployment.rpId, {
     program, wallet, nonce: 0n, expiresAt: BigInt(sponsor.expiresAt), action: WalletActions.enroll, payload: seed,
   });
-  const { startAuthentication } = await import("@simplewebauthn/browser");
-  const assertion = await startAuthentication({
-    optionsJSON: {
-      challenge: toBase64url(challenge),
-      rpId: deployment.rpId,
-      allowCredentials: [{ id: draft.credentialId, type: "public-key" }],
-      userVerification: "required",
-      timeout: 90_000,
-    },
-  });
-  const { clientDataJSON, authenticatorData, signature } = assertion.response;
   beforeSubmission();
   const receipt = await sponsorRequest<EnrollmentReceipt>(endpoint + "/enrollments/" + id, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       salt: draft.salt, publicKey: draft.publicKey, expiresAt: sponsor.expiresAt,
-      clientDataJSON, authenticatorData, signature,
+      ...assertion,
     }),
   });
   return validateReceipt(receipt, draft, id);

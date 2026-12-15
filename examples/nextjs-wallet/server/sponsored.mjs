@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import next from "next";
 
 const tokenFormat = /^[A-Za-z0-9_-]{43}$/;
-const enrollmentPath = /^\/enrollments\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const receiptPath = /^\/(?:enrollments|withdrawals)\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const hash = (value) => createHash("sha256").update(value).digest();
 const env = process.env;
 const endpoint = `${env.SOLQKIT_BASE_PATH || ""}/api/sponsor`;
@@ -34,16 +34,18 @@ function json(response, status, body) {
   }).end(JSON.stringify(body));
 }
 
-async function proxyEnrollment(request, response, path) {
-  const read = request.method === "GET";
-  const write = request.method === "PUT" && enrollmentPath.test(path);
-  if (!(path === "/deployment" || enrollmentPath.test(path))) {
+async function proxySponsor(request, response, path) {
+  const receipt = receiptPath.test(path);
+  const read = request.method === "GET" && (path === "/deployment" || receipt);
+  const write = (request.method === "PUT" && receipt) ||
+    (request.method === "POST" && path === "/withdrawal-options");
+  if (!(path === "/deployment" || path === "/withdrawal-options" || receipt)) {
     return json(response, 404, { error: "Sponsor route not found." });
   }
   if (!read && !write) return json(response, 405, { error: "Method not allowed." });
   let body;
   if (write) {
-    if (request.headers.origin !== origin) return json(response, 403, { error: "Invalid enrollment origin." });
+    if (request.headers.origin !== origin) return json(response, 403, { error: "Invalid sponsor request origin." });
     if (request.headers["content-type"]?.split(";")[0].trim() !== "application/json") {
       return json(response, 415, { error: "Send an application/json body." });
     }
@@ -53,7 +55,7 @@ async function proxyEnrollment(request, response, path) {
       size += chunk.length;
       if (size > bodyLimit) {
         request.resume();
-        return json(response, 413, { error: "Enrollment request is too large." });
+        return json(response, 413, { error: "Sponsor request is too large." });
       }
       parts.push(chunk);
     }
@@ -78,7 +80,7 @@ const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, as
   try {
     const path = new URL(request.url, origin).pathname;
     if (path === endpoint || path.startsWith(endpoint + "/")) {
-      return await proxyEnrollment(request, response, path.slice(endpoint.length));
+      return await proxySponsor(request, response, path.slice(endpoint.length));
     }
     // Prevent CDN caches from sharing the authenticated pilot page.
     response.setHeader("Cache-Control", "private, no-store");

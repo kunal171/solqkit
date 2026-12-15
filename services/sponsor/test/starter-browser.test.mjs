@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -8,19 +8,42 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { test } from "node:test";
+import { promisify } from "node:util";
+import { SPL_TOKEN_PROGRAM_ID } from "solqkit";
 import { Connection, Keypair, PublicKey } from "@solana/web3.js";
 import { enableTestPasskey, startTestValidator } from "../../../packages/sdk/examples/local-wallet/browser-fixture.mjs";
 import { loadSponsorConfig } from "../config.mjs";
 import { createEnrollmentService } from "../enrollment.mjs";
 import { sponsorHttpServer } from "../http.mjs";
 import { openReceipts } from "../receipts.mjs";
+import { createWithdrawalService } from "../withdrawal.mjs";
 
 const { chromium } = createRequire(new URL("../../../packages/sdk/package.json", import.meta.url))("playwright-core");
 const starter = new URL("../../../examples/nextjs-wallet/", import.meta.url);
 const localHttp = "http://127.0.0.1:4173";
 const token = () => randomBytes(32).toString("base64url");
+const exec = promisify(execFile);
+const ataProgram = new PublicKey("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
+const ata = (owner, mint) => PublicKey.findProgramAddressSync(
+  [new PublicKey(owner).toBytes(), SPL_TOKEN_PROGRAM_ID.toBytes(), mint.toBytes()], ataProgram,
+)[0];
 
-test("mobile Chromium restores a sponsored enrollment receipt after a lost response", { timeout: 120_000 }, async (t) => {
+async function testTokens(rpc, payer, keyPath, scratch, authority, recipient) {
+  const mint = Keypair.generate();
+  const mintPath = join(scratch, "mint.json");
+  await writeFile(mintPath, JSON.stringify(Array.from(mint.secretKey)), { mode: 0o600 });
+  const args = ["--url", rpc.rpcEndpoint, "--program-id", SPL_TOKEN_PROGRAM_ID.toBase58(), "--fee-payer", keyPath];
+  const cli = (...instruction) => exec("spl-token", [...instruction, ...args], { timeout: 45000 });
+  await cli("create-token", "--decimals", "6", "--mint-authority", payer.toBase58(), mintPath);
+  await cli("create-account", mint.publicKey.toBase58(), "--owner", authority);
+  await cli("create-account", mint.publicKey.toBase58(), "--owner", recipient.toBase58());
+  const source = ata(authority, mint.publicKey);
+  const destination = ata(recipient, mint.publicKey);
+  await cli("mint", "--mint-authority", keyPath, mint.publicKey.toBase58(), "2", source.toBase58());
+  return { mint: mint.publicKey, source, destination };
+}
+
+test("mobile Chromium recovers sponsored enrollment and withdrawal receipts after lost responses", { timeout: 180_000 }, async (t) => {
   const payerOverride = process.env.SOLQKIT_STARTER_TEST_DEVNET_PAYER;
   const devnet = Boolean(payerOverride);
   const origin = devnet ? "https://solqkit-devnet.vercel.app" : "http://localhost:4173";
@@ -43,7 +66,7 @@ test("mobile Chromium restores a sponsored enrollment receipt after a lost respo
   const authorization = "Basic " + Buffer.from(`pilot:${password}`).toString("base64");
   const apps = join(scratch, "apps.json");
   await writeFile(apps, JSON.stringify([{
-    id: "browser-pilot", tokenSha256: createHash("sha256").update(appToken).digest("hex"), dailyLimit: 1,
+    id: "browser-pilot", tokenSha256: createHash("sha256").update(appToken).digest("hex"), dailyLimit: 2,
   }]));
   const config = await loadSponsorConfig({
     SOLQKIT_SPONSOR_CLUSTER: cluster,
@@ -52,7 +75,7 @@ test("mobile Chromium restores a sponsored enrollment receipt after a lost respo
     SOLQKIT_SPONSOR_KEYPAIR: keyPath,
     SOLQKIT_SPONSOR_APPS: apps,
     SOLQKIT_SPONSOR_DB: join(scratch, "receipts.sqlite"),
-    SOLQKIT_SPONSOR_DAILY_LIMIT: "1",
+    SOLQKIT_SPONSOR_DAILY_LIMIT: "2",
   });
   const receipts = openReceipts(config.dbPath, config.scope);
   const send = config.connection.sendRawTransaction.bind(config.connection);
@@ -61,7 +84,9 @@ test("mobile Chromium restores a sponsored enrollment receipt after a lost respo
     broadcasts += 1;
     return send(...args);
   };
-  const sponsor = sponsorHttpServer(createEnrollmentService(config, receipts), config.apps);
+  const sponsor = sponsorHttpServer(
+    createEnrollmentService(config, receipts), config.apps, createWithdrawalService(config, receipts),
+  );
   await new Promise((resolve, reject) => {
     sponsor.once("error", reject);
     sponsor.listen(0, "127.0.0.1", resolve);
@@ -109,6 +134,9 @@ test("mobile Chromium restores a sponsored enrollment receipt after a lost respo
   });
   await enableTestPasskey(page);
   let original;
+  let withdrawal;
+  let withdrawalRequest;
+  let tamperedStatus;
   const diagnostics = [];
   page.on("pageerror", (error) => diagnostics.push(error.message));
   // Devnet keeps its real WebAuthn origin in Chromium while this test routes the
@@ -120,10 +148,20 @@ test("mobile Chromium restores a sponsored enrollment receipt after a lost respo
       url: localHttp + url.pathname + url.search,
       headers: { ...await request.allHeaders(), authorization },
     };
-    if (request.method() === "PUT" && !original) {
+    if (request.method() === "PUT" && url.pathname.includes("/enrollments/") && !original) {
       const response = await route.fetch(forwarded);
       if (response.status() !== 202) return route.fulfill({ response });
       original = await response.json();
+      return route.abort("connectionreset");
+    }
+    if (request.method() === "PUT" && url.pathname.includes("/withdrawals/") && !withdrawal) {
+      const payload = request.postDataJSON();
+      const tampered = await route.fetch({ ...forwarded, postData: JSON.stringify({ ...payload, amount: "1" }) });
+      tamperedStatus = tampered.status();
+      const response = await route.fetch(forwarded);
+      if (response.status() !== 202) return route.fulfill({ response });
+      withdrawal = await response.json();
+      withdrawalRequest = { path: url.pathname, payload };
       return route.abort("connectionreset");
     }
     return route.fulfill({ response: await route.fetch(forwarded) });
@@ -155,7 +193,45 @@ test("mobile Chromium restores a sponsored enrollment receipt after a lost respo
     const wallet = await rpc.getAccountInfo(new PublicKey(original.wallet), "finalized");
     assert.ok(wallet?.owner.equals(config.programId));
     assert.equal(onChain.meta.preBalances[0] - onChain.meta.postBalances[0], wallet.lamports + onChain.meta.fee);
-    console.log(JSON.stringify({ cluster, signature: original.signature, slot: onChain.slot, wallet: original.wallet }));
+    const recipient = Keypair.generate().publicKey;
+    const tokens = await testTokens(rpc, config.payer.publicKey, keyPath, scratch, original.authority, recipient);
+    const panel = page.getByRole("region", { name: "Sponsored withdrawal" });
+    await panel.getByLabel("Token mint").fill(tokens.mint.toBase58());
+    await panel.getByLabel("Recipient wallet").fill(recipient.toBase58());
+    await panel.getByLabel("Amount in tokens").fill("1.25");
+    await panel.getByRole("button", { name: "Review sponsored withdrawal" }).click();
+    await panel.getByText("1.25 tokens", { exact: true }).waitFor();
+    assert.equal(await panel.getByText(tokens.destination.toBase58(), { exact: true }).count(), 1);
+    await panel.getByRole("button", { name: "Approve sponsored withdrawal" }).click();
+    const checkWithdrawal = panel.getByRole("button", { name: "Check withdrawal receipt" });
+    await checkWithdrawal.waitFor({ timeout: 35000 });
+    await page.waitForFunction(() => !document.querySelector('[aria-label="Sponsored withdrawal"] button')?.disabled);
+    assert.equal(tamperedStatus, 400);
+    assert.ok(withdrawal?.signature, "The sponsor accepted only the unmodified withdrawal.");
+    await page.reload();
+    const withdrawalFinalized = panel.getByText("Withdrawal finalized.", { exact: true });
+    for (let attempt = 0; attempt < 45 && !await withdrawalFinalized.isVisible(); attempt += 1) {
+      if (await checkWithdrawal.isVisible()) await checkWithdrawal.click({ timeout: 10000 });
+      await delay(1000);
+    }
+    assert.equal(await withdrawalFinalized.isVisible(), true);
+    assert.equal(await panel.getByTestId("withdrawal-signature").textContent(), withdrawal.signature);
+    const retry = await fetch(localHttp + withdrawalRequest.path, {
+      method: "PUT", headers: { authorization, "content-type": "application/json", origin },
+      body: JSON.stringify(withdrawalRequest.payload),
+    });
+    assert.equal(retry.status, 200);
+    assert.equal((await retry.json()).signature, withdrawal.signature);
+    assert.equal(broadcasts, 2);
+    assert.equal((await rpc.getTokenAccountBalance(tokens.source, "finalized")).value.amount, "750000");
+    assert.equal((await rpc.getTokenAccountBalance(tokens.destination, "finalized")).value.amount, "1250000");
+    assert.equal(await rpc.getBalance(recipient, "finalized"), 0);
+    const paid = await rpc.getTransaction(withdrawal.signature, { commitment: "finalized" });
+    assert.equal(paid?.meta?.err, null);
+    assert.equal(paid.meta.preBalances[0] - paid.meta.postBalances[0], paid.meta.fee);
+    console.log(JSON.stringify({ cluster, enrollment: original.signature, withdrawal: withdrawal.signature, slot: paid.slot,
+      wallet: original.wallet, mint: tokens.mint.toBase58(), destination: tokens.destination.toBase58(), fee: paid.meta.fee }));
+
   } catch (error) {
     console.error("Browser diagnostics", await page.getByRole("status").allTextContents(), diagnostics, logs);
     throw error;
