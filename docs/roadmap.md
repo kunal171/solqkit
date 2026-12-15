@@ -32,7 +32,7 @@ can run against a local validator.
 | **1. Extension connection ✓** | Build a Chrome extension shell, a Wallet Standard connector, and permissions per site. Use a fixture wallet to test discovery, connection, and disconnect. | Playwright connects and disconnects on one origin, verifies a separate grant on a second origin, and checks that revocation removes account access. |
 | **2. LocalNet extension withdrawal ✓** | Connect the extension to the existing approval page and SDK. Add a typed legacy SPL withdrawal and return the confirmed transaction signature to the app. | A browser test withdraws tokens with a passkey and Falcon. It also covers rejection, expiry, changed transfer details, duplicate requests, and a worker restart while approval is pending. |
 | **3. Key storage and Devnet ✓** | Add encrypted Falcon key storage and a restorable backup. Document Devnet deployment, its program ID and WebAuthn configuration, and a reproducible smoke test. | Restore the wallet in a fresh browser profile, complete a hybrid Devnet withdrawal, and verify the balance and receipt. After a lost confirmation, check the original signature before retrying. |
-| **4. Outcomia and SDK release** | Connect Outcomia through SolQKit. Keep its browser-wallet linking flow and publish the core SDK and extension connector with a standalone Next.js example. | Outcomia and the starter app both complete a Devnet withdrawal. A fresh project can install the packages, build the example, and follow the same steps from the docs. |
+| **4. Outcomia and SDK release ✓** | Connect Outcomia through SolQKit. Keep its browser-wallet linking flow and publish the core SDK and extension connector with a standalone Next.js example. | Outcomia and the starter app both complete a Devnet withdrawal. A fresh project can install the packages, build the example, and follow the same steps from the docs. |
 | **5. Mobile and wallet service** | Add phone approvals and a hosted API for wallet onboarding, fee sponsorship, and transaction receipts. Reuse the Outcomia trading adapter for short sessions with a fresh approval for each withdrawal. | A phone can approve the wallet flow on Devnet. Tests cover app isolation, fee quotas, duplicate requests, session expiry and revocation, and independent submission during a service outage. |
 | **6. Wallet policies and launch readiness** | Design passkey rotation, Falcon rotation, and recovery policies. Add deployment checks, upgrade-authority controls, and release verification. | LocalNet and Devnet tests exercise rotation and recovery, show that revoked keys and stale approvals fail, and record program build hashes, transaction sizes, and compute usage. Complete an independent security review before recommending production use. |
 
@@ -100,5 +100,15 @@ Falcon approvals.
 ## Start here
 
 The standalone [Devnet smoke test](devnet-smoke.md) verified backup restore,
-hybrid withdrawal, and receipt recovery. Milestone 4 covers Outcomia
-integration, SDK publication, and the standalone Next.js example.
+hybrid withdrawal, and receipt recovery. The
+[TypeScript SDK release](https://github.com/kunal171/solqkit/releases/tag/sdk-v0.1.0)
+ships the core SDK and extension connector as an installable tarball.
+
+The [Next.js starter](../examples/nextjs-wallet) and
+[Outcomia integration](https://github.com/kunal171/outcomia/pull/272)
+both enrolled a virtual passkey and withdrew 1.25 test tokens on Devnet on
+15 December 2026. The receipts record the transfer and recipient balance.
+[Starter withdrawal](https://explorer.solana.com/tx/mNzmC6KJbat39HDVW9gxCZ3t6FF4dtFf2bAbwiNvzPkQywtHqyqWDg4gXn8wwYmTCQhKcmW17n6AgBc7FoTdUHU?cluster=devnet)
+· [Outcomia withdrawal](https://explorer.solana.com/tx/3pm7tZUQVy3opr37g2AaLRgoZbgu2DjWfb3auUexnz1ZJmJiyNM9UttnqU7UrJkaGF64f3MWTsVeWnWhpRyMZXqt?cluster=devnet)
+
+The npm registry release is pending publishing access.
