@@ -29,6 +29,7 @@
     "demo": "npm run build && node --env-file-if-exists=.env examples/local-wallet/serve.mjs",
     "test:browser": "npm run build && node --test examples/local-wallet/browser.test.mjs",
     "check:extension": "npm run build && tsc --project examples/extension/tsconfig.json",
+    "package:extension": "npm run check:extension && node examples/extension/package.mjs",
     "demo:extension": "npm run check:extension && node examples/extension/demo.mjs",
     "test:extension": "npm run check:extension && node --test examples/extension/connection.test.mjs",
     "test:extension-withdrawal": "npm run check:extension && node --test examples/extension/withdrawal.test.mjs"

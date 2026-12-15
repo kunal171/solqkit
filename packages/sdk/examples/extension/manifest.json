@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SolQKit LocalNet",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Connect to local test apps and approve hybrid LocalNet withdrawals.",
   "minimum_chrome_version": "111",
   "permissions": ["storage"],

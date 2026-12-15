@@ -104,8 +104,10 @@ Install the browser once with
 `npm --prefix packages/sdk exec -- playwright-core install chromium`, then run
 `npm --prefix packages/sdk run test:extension` to test site permissions.
 
-Run `npm --prefix packages/sdk run demo:extension` to try it manually. Use
-**Load unpacked** on `chrome://extensions` to load the printed extension
+[Download the Chrome demo ZIP](https://github.com/kunal171/solqkit/releases/tag/extension-v0.2.0)
+and extract it, or build the extension from source. Run
+`npm --prefix packages/sdk run demo:extension` to start the test apps. Use
+**Load unpacked** on `chrome://extensions` to load the extracted or printed extension
 directory. Open a test page, click **Connect SolQKit**, then approve the exact
 origin from the extension popup.
 
