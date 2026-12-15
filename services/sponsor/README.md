@@ -1,13 +1,14 @@
-# SolQKit enrollment sponsor
+# SolQKit wallet sponsor
 
-An app backend can request sponsored enrollment for the standalone SolQKit
-wallet. The app authenticates with a server-side token. Its user approves
+An app backend can request sponsored enrollment and withdrawals for the
+standalone SolQKit wallet. The app authenticates with a server-side token. Its user approves
 enrollment with a passkey at the wallet program's configured origin.
 
 The sponsor builds one enrollment transaction from the verified assertion.
 A one-use account pays the exact wallet rent. SQLite stores the signature
 and receipt before broadcast, so retries and restarts keep the original
-transaction ID. The service also checks app and global rolling daily caps.
+transaction ID. The service also checks app and global rolling daily caps
+across both actions.
 
 ## Run on LocalNet
 
@@ -85,6 +86,32 @@ last valid block height, and one of these states.
 - `already-enrolled` reports a wallet that already exists at finalized
   commitment. This outcome has no sponsored transaction or stored receipt.
 
+## Withdrawal API
+
+| Method | Path | Result |
+| --- | --- | --- |
+| POST | `/v1/withdrawal-options` | Review the transfer, wallet nonce, and approval expiry |
+| PUT | `/v1/withdrawals/{uuid}` | Submit the approved withdrawal or recover its existing receipt |
+| GET | `/v1/withdrawals/{uuid}` | Look up the calling app's receipt |
+
+Send `wallet` (the config PDA), `mint`, `recipient` (the wallet address),
+and `amount` (a decimal string in whole tokens) to the options endpoint.
+The sponsor verifies both existing canonical legacy SPL token accounts and
+converts the amount to exact base units using the mint precision.
+
+Show the returned mint, source, recipient, destination, and amount to the
+user. Use `splWithdrawalPayload` and `walletChallenge` from the SDK with
+the reviewed transfer, returned nonce, expiry, and
+`WalletActions.withdrawSplTokens`. Submit the same four fields plus
+`nonce`, `expiresAt`, and the raw DER WebAuthn response fields listed for
+enrollment.
+
+This path supports passkey wallets and existing associated token accounts.
+It pays only the transaction fee. Each withdrawal requires a fresh
+approval, and a finalized wallet nonce can be used only once. Receipt
+states and request ID retry rules match enrollment. A withdrawal receipt
+also includes its reviewed transfer.
+
 ## Verification
 
 ```sh
@@ -97,6 +124,6 @@ fixtures. Run `npm --prefix ../../packages/sdk ci` if the SDK's local
 test dependencies are absent. The test starts its own validator, so leave
 ports 17899 and 17901 free.
 
-The [Next.js sponsored starter](../../examples/nextjs-wallet/README.md#sponsored-enrollment-pilot)
+The [Next.js sponsored starter](../../examples/nextjs-wallet/README.md#sponsored-wallet-pilot)
 uses these enrollment endpoints through its authenticated backend.
-Withdrawal sponsorship and physical-phone Devnet verification are next.
+The pilot also uses the withdrawal endpoints. Physical-phone Devnet verification is pending.
