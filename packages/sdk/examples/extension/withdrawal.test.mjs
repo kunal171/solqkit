@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { PublicKey } from "@solana/web3.js";
@@ -84,8 +84,9 @@ test("the Chrome extension returns a confirmed hybrid LocalNet withdrawal receip
     }
   });
 
-  const extension = join(directory, "extension");
-  await buildExtension(extension);
+  const packagedExtension = process.env.SOLQKIT_EXTENSION_DIR;
+  const extension = packagedExtension ? resolve(packagedExtension) : join(directory, "extension");
+  if (!packagedExtension) await buildExtension(extension);
   demo = await serveApps();
   walletServer = await serveDemo({ market: createMarketApi({ apiKey: "test-key", fetchImpl: mockMarketFetch }) });
   context = await chromium.launchPersistentContext(join(directory, "profile"), {
