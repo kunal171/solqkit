@@ -1,0 +1,21 @@
+{
+  "name": "solqkit-sponsor",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24.0.0" },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.mjs",
+    "test": "node --test test/sponsor.test.mjs",
+    "test:localnet": "node --test test/localnet.test.mjs"
+  },
+  "dependencies": {
+    "@solana/web3.js": "1.99.0",
+    "bs58": "6.0.0",
+    "solqkit": "0.1.0"
+  },
+  "overrides": {
+    "@anchor-lang/core": { "toml": "5.0.1" },
+    "@solana/web3.js": { "jayson": "5.1.0" }
+  }
+}
