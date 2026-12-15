@@ -137,4 +137,6 @@ npm --prefix packages/sdk run test:extension-withdrawal
 Install the SDK and Wallet Standard connector from the
 [SDK release](https://github.com/kunal171/solqkit/releases/tag/sdk-v0.1.0).
 The [SDK guide](packages/sdk/README.md) covers deployment configuration,
-wallet approvals and application transports.
+wallet approvals and application transports. The
+[Next.js starter](examples/nextjs-wallet) runs a passkey enrollment and test
+withdrawal using the published SDK.
