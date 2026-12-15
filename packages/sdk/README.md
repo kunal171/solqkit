@@ -21,7 +21,7 @@ the audited versions of Anchor's TOML parser and web3.js's RPC client.
 ```
 
 ```sh
-npm install https://github.com/kunal171/solqkit/releases/download/sdk-v0.1.0/solqkit-0.1.0.tgz
+npm install solqkit@0.1.0
 ```
 
 Import the wallet builders from `solqkit` and the Wallet Standard connector

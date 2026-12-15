@@ -111,4 +111,4 @@ both enrolled a virtual passkey and withdrew 1.25 test tokens on Devnet on
 [Starter withdrawal](https://explorer.solana.com/tx/mNzmC6KJbat39HDVW9gxCZ3t6FF4dtFf2bAbwiNvzPkQywtHqyqWDg4gXn8wwYmTCQhKcmW17n6AgBc7FoTdUHU?cluster=devnet)
 · [Outcomia withdrawal](https://explorer.solana.com/tx/3pm7tZUQVy3opr37g2AaLRgoZbgu2DjWfb3auUexnz1ZJmJiyNM9UttnqU7UrJkaGF64f3MWTsVeWnWhpRyMZXqt?cluster=devnet)
 
-The npm registry release is pending publishing access.
+[SolQKit 0.1.0 on npm](https://www.npmjs.com/package/solqkit/v/0.1.0) ships the same tarball.
